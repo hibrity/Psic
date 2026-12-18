@@ -11,7 +11,7 @@ DECIMALS=1000000                      # 1 TRF = 1.000.000 utrf
 TOTAL_SUPPLY_UTRF=1000000000000000    # 1.000.000.000 TRF em utrf
 NUM_NODES=4
 GAS_FLAGS="--gas 200000 --gas-prices 0.0025${DENOM}"   # taxa determinística: 500 utrf (0,0005 TRF)
-KEYRING="test"
+KEYRING="${TRANSFEA_KEYRING:-test}"
 
 # Resolve a raiz do repositório (pai de scripts/)
 TRANSFEA_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
