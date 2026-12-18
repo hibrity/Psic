@@ -83,12 +83,24 @@ O DRT em stake passa a validar a rede; recompensas vêm das taxas, distribuídas
 ./scripts/web.sh          # serve a carteira em http://localhost:8080
 ```
 
-App PWA instalável (roxo/escuro, estilo banco): criar/importar carteira pela
-frase-semente, PIN de 4 dígitos, saldo em cartão, enviar DRT com confirmação e
-comprovante, receber com QR code, extrato on-chain e stake nos validadores.
-Aponte o servidor RPC no ⚙ Ajustes (padrão `http://localhost:26657`).
+App PWA instalável (roxo/escuro, estilo banco): saldo em cartão, enviar DRT com
+confirmação e comprovante, receber com QR code, extrato on-chain e stake nos
+validadores. Aponte o servidor RPC no ⚙ Ajustes (padrão `http://localhost:26657`).
 No celular: abra no Chrome e toque em "Adicionar à tela inicial" — o app
 funciona offline (somente leitura após cache) e assina quando o sinal volta.
+
+**Segurança das chaves (uso real):**
+
+- **Keplr/Leap (recomendado)**: se a extensão estiver instalada, a carteira
+  conecta por ela — as chaves **nunca saem da extensão**, cada transação pede
+  aprovação lá. A rede Droite é registrada automaticamente na extensão.
+- **Cofre local**: sem extensão, a frase-semente é cifrada com **AES-GCM**
+  usando chave derivada do PIN (PBKDF2-SHA256, 150.000 iterações) — nada fica
+  em texto plano. PIN errado = cofre não abre (a descriptografia valida o PIN).
+- **Bloqueio automático** após 5 minutos de inatividade; bloqueio manual no ⚙.
+- **CSP** restringindo scripts a `self` + `esm.sh`.
+- Mesmo com o cofre cifrado, a frase em **papel** continua sendo a cópia
+  mestra — quem tem a frase tem a carteira. Guarde offline.
 
 ### 8. Teste de fumaça ponta a ponta
 

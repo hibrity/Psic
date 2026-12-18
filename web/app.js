@@ -1,6 +1,8 @@
-// Droite — carteira web estilo banco.
-// Fala direto com a RPC (CometBFT :26657) da rede via cosmjs.
-// Protótipo: a frase-semente fica no aparelho (localStorage) — não use com fundos reais.
+// Droite — carteira web (modo produção).
+// Dois caminhos de chave, nesta ordem:
+//   1. Keplr/Leap (extensão): as chaves NUNCA saem da extensão — padrão Cosmos.
+//   2. Cofre local: frase-semente criptografada com AES-GCM (chave derivada do
+//      PIN via PBKDF2-SHA256, 150.000 iterações). Nada em texto plano.
 
 import { StargateClient, SigningStargateClient, GasPrice } from "https://esm.sh/@cosmjs/stargate@0.32.4";
 import { DirectSecp256k1HdWallet } from "https://esm.sh/@cosmjs/proto-signing@0.32.4";
@@ -10,33 +12,28 @@ const DENOM = "udrt";
 const SYMBOL = "DRT";
 const DECIMALS = 1_000_000;
 const PREFIX = "droite";
+const COIN_TYPE = 118;
 const FEE_DRT = 0.0005; // 200.000 gas × 0,0025 udrt
+const AUTOLOCK_MS = 5 * 60 * 1000;
 
-const LS = {
-  rpc: "droite.rpc",
-  seed: "droite.seed",      // base64 da frase-semente (protótipo)
-  pin: "droite.pin",        // sha256 do PIN
-};
+const LS = { rpc: "droite.rpc", vault: "droite.vault" };
 
 const $app = document.getElementById("app");
 
 let rpcUrl = localStorage.getItem(LS.rpc) || "http://localhost:26657";
-let wallet = null;          // DirectSecp256k1HdWallet (sessão desbloqueada)
+let wallet = null;          // signer local (sessão desbloqueada) ou Keplr
 let address = null;
 let client = null;          // StargateClient (leitura)
 let signClient = null;      // SigningStargateClient (envio/stake)
+let usingKeplr = false;
 let tab = "home";
+let lockTimer = null;
 
 /* ── utilitários ─────────────────────────── */
 
 const fmt = (udrt) => (Number(udrt) / DECIMALS).toLocaleString("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 6 }) + " " + SYMBOL;
 const short = (a) => a ? a.slice(0, 10) + "…" + a.slice(-6) : "";
-const b64 = { enc: (s) => btoa(unescape(encodeURIComponent(s))), dec: (s) => decodeURIComponent(escape(atob(s))) };
-
-async function sha256(txt) {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(txt));
-  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
+const b64 = { enc: (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))), dec: (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)) };
 
 function toast(msg, ms = 2600) {
   const t = document.createElement("div");
@@ -51,6 +48,56 @@ function h(html) {
   return d.firstElementChild;
 }
 
+/* ── cofre: AES-GCM + PBKDF2(PIN) ────────── */
+
+async function deriveKey(pin, salt) {
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt, iterations: 150_000, hash: "SHA-256" },
+    base,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"]
+  );
+}
+
+async function vaultSave(mnemonic, pin) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveKey(pin, salt);
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(mnemonic));
+  localStorage.setItem(LS.vault, JSON.stringify({ v: 1, salt: b64.enc(salt), iv: b64.enc(iv), ct: b64.enc(ct) }));
+}
+
+async function vaultOpen(pin) {
+  const raw = JSON.parse(localStorage.getItem(LS.vault));
+  const key = await deriveKey(pin, b64.dec(raw.salt));
+  const pt = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: b64.dec(raw.iv) },
+    key,
+    b64.dec(raw.ct)
+  );
+  return new TextDecoder().decode(pt);
+}
+
+/* ── bloqueio automático (estilo banco) ──── */
+
+function armAutoLock() {
+  clearTimeout(lockTimer);
+  lockTimer = setTimeout(() => {
+    if (wallet) { toast("🔒 Bloqueado por inatividade"); lock(); }
+  }, AUTOLOCK_MS);
+}
+["click", "touchstart", "keydown"].forEach((ev) =>
+  document.addEventListener(ev, () => { if (wallet) armAutoLock(); }, { passive: true })
+);
+
+function lock() {
+  clearTimeout(lockTimer);
+  wallet = null; address = null; signClient = null; usingKeplr = false;
+  renderLock();
+}
+
 /* ── rede ────────────────────────────────── */
 
 async function connectRead() {
@@ -58,10 +105,51 @@ async function connectRead() {
   return client.getChainId();
 }
 
-async function connectSign() {
+async function connectSignLocal(mnemonic) {
+  wallet = await DirectSecp256k1HdWallet.fromMnemonic(mnemonic, { prefix: PREFIX });
+  [address] = await wallet.getAccounts();
   signClient = await SigningStargateClient.connectWithSigner(rpcUrl, wallet, {
     gasPrice: GasPrice.fromString("0.0025" + DENOM),
   });
+}
+
+async function connectKeplr() {
+  const keplr = window.keplr || window.leap;
+  if (!keplr) { toast("Extensão Keplr/Leap não encontrada"); return; }
+  const chainId = await connectRead();
+  try {
+    await keplr.suggestChainInfo({
+      chainId,
+      chainName: "Droite",
+      rpc: rpcUrl,
+      rest: rpcUrl,
+      bip44: { coinType: COIN_TYPE },
+      bech32Config: {
+        bech32PrefixAccAddr: PREFIX,
+        bech32PrefixAccPub: PREFIX + "pub",
+        bech32PrefixValAddr: PREFIX + "valoper",
+        bech32PrefixValPub: PREFIX + "valoperpub",
+        bech32PrefixConsAddr: PREFIX + "valcons",
+        bech32PrefixConsPub: PREFIX + "valconspub",
+      },
+      currencies: [{ coinDenom: SYMBOL, coinMinimalDenom: DENOM, coinDecimals: 6 }],
+      feeCurrencies: [{ coinDenom: SYMBOL, coinMinimalDenom: DENOM, coinDecimals: 6, gasPriceStep: { low: 0.0025, average: 0.0025, high: 0.004 } }],
+      stakeCurrency: { coinDenom: SYMBOL, coinMinimalDenom: DENOM, coinDecimals: 6 },
+    });
+    await keplr.enable(chainId);
+  } catch (e) {
+    // chain já registrada na extensão — segue
+    try { await keplr.enable(chainId); } catch { toast("Keplr recusou a conexão"); return; }
+  }
+  const signer = keplr.getOfflineSigner(chainId);
+  [address] = await signer.getAccounts();
+  wallet = signer;
+  usingKeplr = true;
+  signClient = await SigningStargateClient.connectWithSigner(rpcUrl, signer, {
+    gasPrice: GasPrice.fromString("0.0025" + DENOM),
+  });
+  render();
+  refreshHome();
 }
 
 async function getBalance() {
@@ -125,6 +213,7 @@ function render() {
   else if (tab === "settings") renderSettings(s);
   s.insertAdjacentHTML("beforeend", tabbarHTML());
   bindTabbar();
+  armAutoLock();
 }
 
 const tabbarHTML = () => `
@@ -144,33 +233,33 @@ function bindTabbar() {
 
 const topbarHTML = () => `
   <div class="topbar">
-    <div class="net">Droite · <b>●</b> ${rpcUrl.replace(/^https?:\/\//, "")}</div>
+    <div class="net">Droite · <b>●</b> ${rpcUrl.replace(/^https?:\/\//, "")}${usingKeplr ? " · Keplr" : ""}</div>
     <button class="gear" id="gear">⚙</button>
   </div>`;
 
-/* ── tela de bloqueio (PIN / entrar) ─────── */
+/* ── tela de bloqueio ────────────────────── */
 
 function renderLock() {
-  const pinHash = localStorage.getItem(LS.pin);
-  const hasSeed = localStorage.getItem(LS.seed);
-
-  if (pinHash && hasSeed) { pinPad(); return; }
+  const hasVault = !!localStorage.getItem(LS.vault);
+  const hasKeplr = !!(window.keplr || window.leap);
 
   $app.innerHTML = `
     <div class="screen">
       <img class="logo" src="icon.svg" alt="Droite"/>
       <h1>Droite</h1>
       <p class="sub">Carteira da moeda DRT</p>
-      ${hasSeed ? `<button class="btn" id="bPin">Definir PIN e entrar</button>` : ""}
-      <button class="btn" id="bCreate">Criar nova carteira</button>
-      <button class="btn ghost" id="bImport">Importar frase-semente</button>
-      <div class="warn">⚠ Protótipo para testnet: a frase-semente fica salva no aparelho sem criptografia forte. Nunca use uma seed com fundos reais.</div>
+      ${hasKeplr ? `<button class="btn" id="bKeplr">Conectar com ${window.leap && !window.keplr ? "Leap" : "Keplr"}</button>` : ""}
+      ${hasVault ? `<button class="btn ${hasKeplr ? "ghost" : ""}" id="bUnlock">Abrir cofre com PIN</button>` : ""}
+      ${hasKeplr ? "" : `<button class="btn" id="bCreate">Criar nova carteira</button><button class="btn ghost" id="bImport">Importar frase-semente</button>`}
       <span class="link" id="bRpc">Servidor RPC: ${rpcUrl} (alterar)</span>
     </div>`;
 
-  document.getElementById("bCreate").onclick = () => createWallet();
-  document.getElementById("bImport").onclick = () => importWallet();
-  if (hasSeed) document.getElementById("bPin").onclick = () => setupPin();
+  if (hasKeplr) document.getElementById("bKeplr").onclick = () => connectKeplr();
+  if (hasVault) document.getElementById("bUnlock").onclick = () => pinPad("Digite o PIN do cofre");
+  if (!hasKeplr) {
+    document.getElementById("bCreate").onclick = () => createWallet();
+    document.getElementById("bImport").onclick = () => importWallet();
+  }
   document.getElementById("bRpc").onclick = () => changeRpc();
 }
 
@@ -194,42 +283,74 @@ function pinPad(msg = "Digite o PIN") {
     const b = h(`<button>${k}</button>`);
     b.onclick = async () => {
       if (k === "⌫") code = code.slice(0, -1);
-      else if (k === "✓") { await checkPin(code); return; }
+      else if (k === "✓") { await unlockWithPin(code); return; }
       else if (code.length < 4) code += k;
       draw();
-      if (code.length === 4) await checkPin(code);
+      if (code.length === 4) await unlockWithPin(code);
     };
     pad.appendChild(b);
   });
 
   document.getElementById("bForget").onclick = () => {
-    localStorage.removeItem(LS.seed); localStorage.removeItem(LS.pin);
-    renderLock();
+    localStorage.removeItem(LS.vault);
+    importWallet();
   };
 }
 
-async function checkPin(code) {
-  const hash = await sha256(code);
-  if (hash === localStorage.getItem(LS.pin)) await unlock();
-  else { toast("PIN errado"); pinPad("PIN errado — tente de novo"); }
+async function unlockWithPin(code) {
+  try {
+    const mnemonic = await vaultOpen(code);
+    await connectSignLocal(mnemonic);
+    render();
+    refreshHome();
+  } catch {
+    toast("PIN errado");
+    pinPad("PIN errado — tente de novo");
+  }
 }
 
-async function unlock() {
-  wallet = await DirectSecp256k1HdWallet.fromMnemonic(b64.dec(localStorage.getItem(LS.seed)), { prefix: PREFIX });
-  [address] = await wallet.getAccounts();
-  await connectRead();
-  await connectSign();
-  render();
-  refreshHome();
+async function createWallet() {
+  const w = await DirectSecp256k1HdWallet.generate(24);
+  const { mnemonic } = w;
+  $app.innerHTML = `
+    <div class="screen">
+      <h1>Anote sua frase-semente</h1>
+      <p class="sub">Ela é a única forma de recuperar a carteira. Guarde em papel, sem foto, sem nuvem.</p>
+      <textarea readonly id="seedTxt">${mnemonic}</textarea>
+      <button class="btn" id="bCopy">Copiar frase</button>
+      <button class="btn ghost" id="bOk">Anotei — proteger com PIN</button>
+    </div>`;
+  document.getElementById("bCopy").onclick = async () => {
+    await navigator.clipboard.writeText(mnemonic); toast("Frase copiada");
+  };
+  document.getElementById("bOk").onclick = () => setupPin(mnemonic);
 }
 
-async function setupPin() {
+function importWallet() {
+  $app.innerHTML = `
+    <div class="screen">
+      <h1>Importar carteira</h1>
+      <p class="sub">Cole sua frase-semente (12 ou 24 palavras)</p>
+      <textarea id="seedIn" placeholder="palavra1 palavra2 …"></textarea>
+      <button class="btn" id="bGo">Proteger com PIN</button>
+      <span class="link" id="bBack">Voltar</span>
+    </div>`;
+  document.getElementById("bBack").onclick = () => renderLock();
+  document.getElementById("bGo").onclick = () => {
+    const m = document.getElementById("seedIn").value.trim().toLowerCase().replace(/\s+/g, " ");
+    if (m.split(" ").length < 12) { toast("Frase muito curta"); return; }
+    setupPin(m);
+  };
+}
+
+async function setupPin(mnemonic) {
   let first = null;
   let code = "";
   $app.innerHTML = `
     <div class="screen">
       <img class="logo" src="icon.svg" alt=""/>
       <h1 id="pinMsg">Crie um PIN (4 dígitos)</h1>
+      <p class="sub">Ele cifra a frase-semente no cofre do aparelho (AES-GCM)</p>
       <div class="dots" id="dots">${"<i></i>".repeat(4)}</div>
       <div class="pad" id="pad"></div>
     </div>`;
@@ -245,56 +366,21 @@ async function setupPin() {
       draw();
       if (code.length === 4) {
         if (!first) { first = code; code = ""; document.getElementById("pinMsg").textContent = "Confirme o PIN"; draw(); }
-        else if (first === code) { localStorage.setItem(LS.pin, await sha256(code)); await unlock(); }
-        else { toast("PINs diferentes — recomece"); first = null; code = ""; document.getElementById("pinMsg").textContent = "Crie um PIN (4 dígitos)"; draw(); }
+        else if (first === code) {
+          await vaultSave(mnemonic, code);
+          await connectSignLocal(mnemonic);
+          render();
+          refreshHome();
+        } else {
+          toast("PINs diferentes — recomeçando");
+          first = null; code = "";
+          document.getElementById("pinMsg").textContent = "Crie um PIN (4 dígitos)";
+          draw();
+        }
       }
     };
     document.getElementById("pad").appendChild(b);
   });
-}
-
-async function createWallet() {
-  wallet = await DirectSecp256k1HdWallet.generate(24);
-  const { mnemonic } = wallet;
-  [address] = await wallet.getAccounts();
-  $app.innerHTML = `
-    <div class="screen">
-      <h1>Anote sua frase-semente</h1>
-      <p class="sub">Ela é a única forma de recuperar a carteira. Guarde em papel, sem foto.</p>
-      <textarea readonly id="seedTxt">${mnemonic}</textarea>
-      <button class="btn" id="bCopy">Copiar frase</button>
-      <button class="btn ghost" id="bOk">Anotei — criar carteira</button>
-    </div>`;
-  document.getElementById("bCopy").onclick = async () => {
-    await navigator.clipboard.writeText(mnemonic); toast("Frase copiada");
-  };
-  document.getElementById("bOk").onclick = () => {
-    localStorage.setItem(LS.seed, b64.enc(mnemonic));
-    setupPin();
-  };
-}
-
-function importWallet() {
-  $app.innerHTML = `
-    <div class="screen">
-      <h1>Importar carteira</h1>
-      <p class="sub">Cole sua frase-semente (12 ou 24 palavras)</p>
-      <textarea id="seedIn" placeholder="palavra1 palavra2 …"></textarea>
-      <button class="btn" id="bGo">Entrar</button>
-      <span class="link" id="bBack">Voltar</span>
-    </div>`;
-  document.getElementById("bBack").onclick = () => renderLock();
-  document.getElementById("bGo").onclick = async () => {
-    const m = document.getElementById("seedIn").value.trim().toLowerCase().replace(/\s+/g, " ");
-    try {
-      const w = await DirectSecp256k1HdWallet.fromMnemonic(m, { prefix: PREFIX });
-      localStorage.setItem(LS.seed, b64.enc(m));
-      wallet = w;
-      setupPin();
-    } catch (e) {
-      toast("Frase inválida: " + e.message.slice(0, 80));
-    }
-  };
 }
 
 function changeRpc() {
@@ -426,7 +512,7 @@ function confirmSend() {
 
 async function doSend(to, drt) {
   const b = document.getElementById("bSign");
-  b.disabled = true; b.textContent = "Enviando…";
+  b.disabled = true; b.textContent = usingKeplr ? "Aprove na extensão…" : "Enviando…";
   try {
     const amount = { denom: DENOM, amount: String(Math.round(drt * DECIMALS)) };
     const res = await signClient.sendTokens(address, to, [amount], "envio Droite");
@@ -494,13 +580,14 @@ function delegateForm(v) {
 }
 
 function renderSettings(s) {
-  const hasPin = !!localStorage.getItem(LS.pin);
   s.innerHTML = topbarHTML() + `
     <h1 style="margin-bottom:16px">Ajustes</h1>
-    <div class="field"><label>Servidor RPC (CometBFT)</label><input id="rpcIn" value="${rpcUrl}"/></div>
+    <div class="item"><div><div class="t">Cofre de chaves</div>
+      <div class="s">${usingKeplr ? "Keplr/Leap — as chaves ficam na extensão" : "Cofre local: AES-GCM + PIN (PBKDF2 150k)"}</div></div></div>
+    <div class="field" style="margin-top:16px"><label>Servidor RPC (CometBFT)</label><input id="rpcIn" value="${rpcUrl}"/></div>
     <button class="btn ghost" id="bSaveRpc">Salvar servidor</button>
-    <button class="btn ghost" id="bPin">${hasPin ? "Trocar PIN" : "Criar PIN"}</button>
-    <button class="btn ghost" id="bSair">Sair da carteira (apaga a sessão)</button>
+    <button class="btn ghost" id="bLockNow">🔒 Bloquear agora</button>
+    <button class="btn ghost" id="bWipe">Apagar cofre deste aparelho</button>
     <span class="link" id="bBack">Voltar</span>`;
   document.getElementById("gear").onclick = () => { tab = "home"; render(); };
   document.getElementById("bBack").onclick = () => { tab = "home"; render(); };
@@ -509,11 +596,12 @@ function renderSettings(s) {
     localStorage.setItem(LS.rpc, rpcUrl);
     toast("Servidor salvo");
   };
-  document.getElementById("bPin").onclick = () => setupPin();
-  document.getElementById("bSair").onclick = () => {
-    wallet = null; address = null; signClient = null;
-    localStorage.removeItem(LS.seed); localStorage.removeItem(LS.pin);
-    renderLock();
+  document.getElementById("bLockNow").onclick = () => lock();
+  document.getElementById("bWipe").onclick = () => {
+    if (confirm("Apagar o cofre? Sem a frase-semente em papel, os fundos são irrecuperáveis.")) {
+      localStorage.removeItem(LS.vault);
+      lock();
+    }
   };
 }
 
