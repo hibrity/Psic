@@ -3,10 +3,31 @@
 //   1. Keplr/Leap (extensão): as chaves NUNCA saem da extensão — padrão Cosmos.
 //   2. Cofre local: frase-semente criptografada com AES-GCM (chave derivada do
 //      PIN via PBKDF2-SHA256, 150.000 iterações). Nada em texto plano.
+// As bibliotecas (cosmjs, qrcode) carregam sob demanda — a tela de bloqueio e
+// o modo demonstração funcionam mesmo sem o CDN.
 
-import { StargateClient, SigningStargateClient, GasPrice } from "https://esm.sh/@cosmjs/stargate@0.32.4";
-import { DirectSecp256k1HdWallet } from "https://esm.sh/@cosmjs/proto-signing@0.32.4";
-import QRCode from "https://esm.sh/qrcode@1.5.3";
+const ESM_COSMJS = "https://esm.sh/@cosmjs/stargate@0.32.4";
+const ESM_PROTO = "https://esm.sh/@cosmjs/proto-signing@0.32.4";
+const ESM_QRCODE = "https://esm.sh/qrcode@1.5.3";
+
+let libs = null; // { StargateClient, SigningStargateClient, GasPrice, DirectSecp256k1HdWallet, QRCode }
+
+async function loadLibs() {
+  if (libs) return libs;
+  const [stargate, proto, qrcodeMod] = await Promise.all([
+    import(ESM_COSMJS),
+    import(ESM_PROTO),
+    import(ESM_QRCODE),
+  ]);
+  libs = {
+    StargateClient: stargate.StargateClient,
+    SigningStargateClient: stargate.SigningStargateClient,
+    GasPrice: stargate.GasPrice,
+    DirectSecp256k1HdWallet: proto.DirectSecp256k1HdWallet,
+    QRCode: qrcodeMod.default,
+  };
+  return libs;
+}
 
 const DENOM = "udrt";
 const SYMBOL = "DRT";
@@ -106,11 +127,13 @@ function lock() {
 /* ── rede ────────────────────────────────── */
 
 async function connectRead() {
+  const { StargateClient } = await loadLibs();
   client = await StargateClient.connect(rpcUrl);
   return client.getChainId();
 }
 
 async function connectSignLocal(mnemonic) {
+  const { DirectSecp256k1HdWallet, SigningStargateClient, GasPrice } = await loadLibs();
   wallet = await DirectSecp256k1HdWallet.fromMnemonic(mnemonic, { prefix: PREFIX });
   [address] = await wallet.getAccounts();
   signClient = await SigningStargateClient.connectWithSigner(rpcUrl, wallet, {
@@ -119,6 +142,8 @@ async function connectSignLocal(mnemonic) {
 }
 
 async function connectKeplr() {
+  await loadLibs();
+  const { SigningStargateClient, GasPrice } = libs;
   const keplr = window.keplr || window.leap;
   if (!keplr) { toast("Extensão Keplr/Leap não encontrada"); return; }
   const chainId = await connectRead();
@@ -342,6 +367,7 @@ async function unlockWithPin(code) {
 }
 
 async function createWallet() {
+  const { DirectSecp256k1HdWallet } = await loadLibs();
   const w = await DirectSecp256k1HdWallet.generate(24);
   const { mnemonic } = w;
   $app.innerHTML = `
@@ -504,7 +530,7 @@ function renderReceive(s) {
     <div class="item"><div class="s" style="font-size:13px">${address}</div></div>
     <button class="btn" id="bCopy">Copiar endereço</button>`;
   document.getElementById("gear").onclick = () => { tab = "settings"; render(); };
-  QRCode.toCanvas(address, { width: 240, margin: 1 }).then((c) => document.getElementById("qr").appendChild(c));
+  loadLibs().then(({ QRCode }) => QRCode.toCanvas(address, { width: 240, margin: 1 })).then((c) => document.getElementById("qr").appendChild(c)).catch(() => toast("Não consegui carregar o gerador de QR"));
   document.getElementById("bCopy").onclick = async () => { await navigator.clipboard.writeText(address); toast("Endereço copiado"); };
 }
 
@@ -652,6 +678,9 @@ function renderSettings(s) {
 }
 
 /* ── boot ────────────────────────────────── */
+
+window.addEventListener("error", (e) => toast("Erro: " + e.message, 6000));
+window.addEventListener("unhandledrejection", (e) => toast("Falha: " + String(e.reason).slice(0, 90), 6000));
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 renderLock();
