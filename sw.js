@@ -1,5 +1,5 @@
 // Droite — service worker da carteira (cache para funcionar offline após 1º acesso)
-const CACHE = "droite-wallet-v1";
+const CACHE = "droite-wallet-v2";
 const SHELL = ["index.html", "style.css", "app.js", "icon.svg", "manifest.json"];
 
 self.addEventListener("install", (e) => {
