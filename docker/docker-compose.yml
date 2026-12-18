@@ -1,0 +1,75 @@
+# Droite Network — testnet local com 4 validadores.
+# O serviço `init` gera gênese/chaves/peers no volume compartilhado;
+# cada validador inicia com seu próprio home (/droite/node0..node3).
+services:
+  init:
+    image: droite/node:latest
+    container_name: droite-init
+    volumes:
+      - droite-data:/droite
+    environment:
+      DROITE_INIT_DOCKER: "1"
+      DROITE_NET_HOME: /droite
+    entrypoint: ["/scripts/init_net.sh"]
+
+  node0:
+    image: droite/node:latest
+    container_name: droite-node0
+    init: true
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    volumes:
+      - droite-data:/droite
+    environment:
+      DROITE_NET_HOME: /droite
+    command: ["droited", "start", "--home", "/droite/node0", "--pruning", "nothing"]
+    ports:
+      - "26657:26657"   # RPC
+      - "26656:26656"   # P2P
+    restart: unless-stopped
+
+  node1:
+    image: droite/node:latest
+    container_name: droite-node1
+    init: true
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    volumes:
+      - droite-data:/droite
+    environment:
+      DROITE_NET_HOME: /droite
+    command: ["droited", "start", "--home", "/droite/node1", "--pruning", "nothing"]
+    restart: unless-stopped
+
+  node2:
+    image: droite/node:latest
+    container_name: droite-node2
+    init: true
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    volumes:
+      - droite-data:/droite
+    environment:
+      DROITE_NET_HOME: /droite
+    command: ["droited", "start", "--home", "/droite/node2", "--pruning", "nothing"]
+    restart: unless-stopped
+
+  node3:
+    image: droite/node:latest
+    container_name: droite-node3
+    init: true
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    volumes:
+      - droite-data:/droite
+    environment:
+      DROITE_NET_HOME: /droite
+    command: ["droited", "start", "--home", "/droite/node3", "--pruning", "nothing"]
+    restart: unless-stopped
+
+volumes:
+  droite-data:
