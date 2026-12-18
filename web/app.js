@@ -20,6 +20,10 @@ const LS = { rpc: "droite.rpc", vault: "droite.vault" };
 
 const $app = document.getElementById("app");
 
+// Modo demonstração: mostra a experiência completa sem rede nenhuma (dados simulados)
+const DEMO_ADDR = "droite1qyqszqgpqyqszqgpqyqszqgpqyqszqgp8xw2ry";
+let demo = false;
+
 let rpcUrl = localStorage.getItem(LS.rpc) || "http://localhost:26657";
 let wallet = null;          // signer local (sessão desbloqueada) ou Keplr
 let address = null;
@@ -94,6 +98,7 @@ function armAutoLock() {
 
 function lock() {
   clearTimeout(lockTimer);
+  demo = false;
   wallet = null; address = null; signClient = null; usingKeplr = false;
   renderLock();
 }
@@ -153,11 +158,19 @@ async function connectKeplr() {
 }
 
 async function getBalance() {
+  if (demo) return "12450000000"; // 12.450 DRT (simulado)
   const c = await client.getBalance(address, DENOM);
   return c ? c.amount : "0";
 }
 
 async function getTxs() {
+  if (demo) {
+    return [
+      { hash: "DEMO4A91D5FDD577ABAE9490122B6981453F4BBCBA3FF2F5B7B7BF", height: 1024, dir: "in", title: "Recebido", sub: "de droite1x…k9f2", amt: fmt("2500000000") },
+      { hash: "DEMO889FA1A6AE2D247FC8BA4061025D7515ED3E061351DF3579BC", height: 987, dir: "out", title: "Enviado", sub: "para droite1m…3rta", amt: fmt("1000000000") },
+      { hash: "DEMO1EADE94C47654F9320C50168F3FC2BE03399E19DB209DBCA61C", height: 911, dir: "in", title: "Recebido", sub: "de droite1v…7qpe", amt: fmt("10000000000") },
+    ];
+  }
   const q1 = await client.searchTx(`transfer.recipient='${address}'`);
   const q2 = await client.searchTx(`message.sender='${address}'`);
   const seen = new Set();
@@ -191,6 +204,14 @@ async function getTxs() {
 }
 
 async function getValidators() {
+  if (demo) {
+    return [
+      { addr: "droitevaloper1qyqszqgpqyqszqgpqyqszqgpqyqszqgp8xw2ry", moniker: "val0", tokens: "10000000000000" },
+      { addr: "droitevaloper1qgpqyqszqgpqyqszqgpqyqszqgpqyqsz8xw2ryq", moniker: "val1", tokens: "10000000000000" },
+      { addr: "droitevaloper1qszqgpqyqszqgpqyqszqgpqyqszqgpqyq8xw2ryq", moniker: "val2", tokens: "10000000000000" },
+      { addr: "droitevaloper1qqyqszqgpqyqszqgpqyqszqgpqyqszqgp8xw2ry", moniker: "val3", tokens: "10000000000000" },
+    ];
+  }
   const q = client.forceGetQueryClient();
   const res = await q.staking.validators("BOND_STATUS_BONDED");
   return res.validators
@@ -233,7 +254,7 @@ function bindTabbar() {
 
 const topbarHTML = () => `
   <div class="topbar">
-    <div class="net">Droite · <b>●</b> ${rpcUrl.replace(/^https?:\/\//, "")}${usingKeplr ? " · Keplr" : ""}</div>
+    <div class="net">${demo ? "🧪 DEMO · dados simulados" : "Droite · <b>●</b> " + rpcUrl.replace(/^https?:\/\//, "")}${usingKeplr ? " · Keplr" : ""}</div>
     <button class="gear" id="gear">⚙</button>
   </div>`;
 
@@ -251,6 +272,7 @@ function renderLock() {
       ${hasKeplr ? `<button class="btn" id="bKeplr">Conectar com ${window.leap && !window.keplr ? "Leap" : "Keplr"}</button>` : ""}
       ${hasVault ? `<button class="btn ${hasKeplr ? "ghost" : ""}" id="bUnlock">Abrir cofre com PIN</button>` : ""}
       ${hasKeplr ? "" : `<button class="btn" id="bCreate">Criar nova carteira</button><button class="btn ghost" id="bImport">Importar frase-semente</button>`}
+      <span class="link" id="bDemo">👀 Ver demonstração (sem rede)</span>
       <span class="link" id="bRpc">Servidor RPC: ${rpcUrl} (alterar)</span>
     </div>`;
 
@@ -260,7 +282,17 @@ function renderLock() {
     document.getElementById("bCreate").onclick = () => createWallet();
     document.getElementById("bImport").onclick = () => importWallet();
   }
+  document.getElementById("bDemo").onclick = () => enterDemo();
   document.getElementById("bRpc").onclick = () => changeRpc();
+}
+
+function enterDemo() {
+  demo = true;
+  wallet = { demo: true };
+  address = DEMO_ADDR;
+  tab = "home";
+  render();
+  toast("🧪 Modo demonstração — dados simulados, nada é enviado");
 }
 
 function pinPad(msg = "Digite o PIN") {
@@ -513,6 +545,18 @@ function confirmSend() {
 async function doSend(to, drt) {
   const b = document.getElementById("bSign");
   b.disabled = true; b.textContent = usingKeplr ? "Aprove na extensão…" : "Enviando…";
+  if (demo) {
+    $app.innerHTML = `
+      <div class="screen receipt">
+        <div class="big">🧪</div>
+        <h1>Demonstração</h1>
+        <p class="sub">Nada foi enviado — rede não conectada</p>
+        <p class="sub">Seria: ${fmt(String(drt * DECIMALS))} para ${short(to)} · taxa ${FEE_DRT} ${SYMBOL}</p>
+        <button class="btn" id="bHome">Voltar ao início</button>
+      </div>`;
+    document.getElementById("bHome").onclick = () => { tab = "home"; render(); refreshHome(); };
+    return;
+  }
   try {
     const amount = { denom: DENOM, amount: String(Math.round(drt * DECIMALS)) };
     const res = await signClient.sendTokens(address, to, [amount], "envio Droite");
@@ -570,6 +614,7 @@ function delegateForm(v) {
   document.getElementById("bGo").onclick = async () => {
     const drt = parseFloat(document.getElementById("amt").value);
     if (!drt || drt <= 0) { toast("Quantia inválida"); return; }
+    if (demo) { toast("🧪 Demonstração — delegação não foi enviada"); return; }
     try {
       const res = await signClient.delegateTokens(address, v.addr, { denom: DENOM, amount: String(Math.round(drt * DECIMALS)) }, "delegação Droite");
       if (res.code !== 0) throw new Error(res.rawLog?.slice(0, 100));
@@ -603,6 +648,7 @@ function renderSettings(s) {
       lock();
     }
   };
+  if (demo) document.getElementById("bWipe").style.display = "none";
 }
 
 /* ── boot ────────────────────────────────── */
