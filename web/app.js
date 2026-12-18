@@ -14,18 +14,31 @@ let libs = null; // { StargateClient, SigningStargateClient, GasPrice, DirectSec
 
 async function loadLibs() {
   if (libs) return libs;
-  const [stargate, proto, qrcodeMod] = await Promise.all([
-    import(ESM_COSMJS),
-    import(ESM_PROTO),
-    import(ESM_QRCODE),
-  ]);
-  libs = {
-    StargateClient: stargate.StargateClient,
-    SigningStargateClient: stargate.SigningStargateClient,
-    GasPrice: stargate.GasPrice,
-    DirectSecp256k1HdWallet: proto.DirectSecp256k1HdWallet,
-    QRCode: qrcodeMod.default,
-  };
+  try {
+    // pacote local (vendido no site) — funciona offline e sem CDN
+    const v = await import("./vendor.js");
+    libs = {
+      StargateClient: v.StargateClient,
+      SigningStargateClient: v.SigningStargateClient,
+      GasPrice: v.GasPrice,
+      DirectSecp256k1HdWallet: v.DirectSecp256k1HdWallet,
+      QRCode: v.QRCode,
+    };
+  } catch {
+    // reserva: CDN (se o navegador bloquear o vendor por algum motivo)
+    const [stargate, proto, qrcodeMod] = await Promise.all([
+      import(ESM_COSMJS),
+      import(ESM_PROTO),
+      import(ESM_QRCODE),
+    ]);
+    libs = {
+      StargateClient: stargate.StargateClient,
+      SigningStargateClient: stargate.SigningStargateClient,
+      GasPrice: stargate.GasPrice,
+      DirectSecp256k1HdWallet: proto.DirectSecp256k1HdWallet,
+      QRCode: qrcodeMod.default,
+    };
+  }
   return libs;
 }
 
