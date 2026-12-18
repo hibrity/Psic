@@ -16,14 +16,14 @@ import (
 	authtxconfig "github.com/cosmos/cosmos-sdk/x/auth/tx/config"
 	"github.com/cosmos/cosmos-sdk/x/auth/types"
 
-	"github.com/transfea/chain/app"
-	"github.com/transfea/chain/params"
+	"github.com/hibrity/droite/app"
+	"github.com/hibrity/droite/params"
 )
 
-// NewRootCmd cria o comando raiz do transfead.
+// NewRootCmd cria o comando raiz do droited.
 func NewRootCmd() *cobra.Command {
 	// pré-instancia a aplicação para obter o encoding configurado
-	tempApp := app.NewTransfeaApp(log.NewNopLogger(), dbm.NewMemDB(), nil, true, simtestutil.NewAppOptionsWithFlagHome(app.DefaultNodeHome))
+	tempApp := app.NewDroiteApp(log.NewNopLogger(), dbm.NewMemDB(), nil, true, simtestutil.NewAppOptionsWithFlagHome(app.DefaultNodeHome))
 	encodingConfig := params.EncodingConfig{
 		InterfaceRegistry: tempApp.InterfaceRegistry(),
 		Codec:             tempApp.AppCodec(),
@@ -39,11 +39,11 @@ func NewRootCmd() *cobra.Command {
 		WithInput(os.Stdin).
 		WithAccountRetriever(types.AccountRetriever{}).
 		WithHomeDir(app.DefaultNodeHome).
-		WithViper("TRANSFEA") // prefixo das variáveis de ambiente
+		WithViper("DROITE") // prefixo das variáveis de ambiente
 
 	rootCmd := &cobra.Command{
-		Use:           "transfead",
-		Short:         "nó da blockchain Transfea (TRF)",
+		Use:           "droited",
+		Short:         "nó da blockchain Droite (DRT)",
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
 			cmd.SetOut(cmd.OutOrStdout())

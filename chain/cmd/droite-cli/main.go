@@ -1,4 +1,4 @@
-// Command transfea-cli é o cliente de linha de comando da Transfea
+// Command droite-cli é o cliente de linha de comando da Droite
 // (keys, query e tx sem precisar de um diretório de nó inicializado).
 package main
 
@@ -10,8 +10,8 @@ import (
 
 	svrcmd "github.com/cosmos/cosmos-sdk/server/cmd"
 
-	"github.com/transfea/chain/app"
-	"github.com/transfea/chain/cmd/transfead/cmd"
+	"github.com/hibrity/droite/app"
+	"github.com/hibrity/droite/cmd/droited/cmd"
 )
 
 func main() {

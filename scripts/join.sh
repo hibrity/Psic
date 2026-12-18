@@ -1,37 +1,37 @@
 #!/usr/bin/env bash
-# join.sh — faz um novo nó entrar numa rede Transfea já em funcionamento
+# join.sh — faz um novo nó entrar numa rede Droite já em funcionamento
 # (mainnet/testnet pública). Baixa o gênese do RPC informado, configura os
 # peers e sobe o nó sincronizando a chain.
 #
 # Uso:
-#   TRANSFEA_JOIN_RPC=http://host:26657 \
-#   TRANSFEA_JOIN_PEERS=<nodeID>@host:26656[,<nodeID2>@host2:26656] \
+#   DROITE_JOIN_RPC=http://host:26657 \
+#   DROITE_JOIN_PEERS=<nodeID>@host:26656[,<nodeID2>@host2:26656] \
 #   ./scripts/join.sh <moniker> [--start]
 #
 # Variáveis:
-#   TRANSFEA_JOIN_HOME  home do novo nó (padrão ~/.transfea-node)
-#   TRANSFEA_JOIN_RPC_PORT   porta RPC do novo nó (padrão 26657)
-#   TRANSFEA_JOIN_P2P_PORT   porta P2P do novo nó (padrão 26656)
-#   TRANSFEA_KEYRING    keyring do operador (padrão test — usar "os"/"file" em produção)
-#   TRANSFEAD_BIN       binário transfead (padrão: /tmp/bin/transfead ou PATH)
+#   DROITE_JOIN_HOME  home do novo nó (padrão ~/.droite-node)
+#   DROITE_JOIN_RPC_PORT   porta RPC do novo nó (padrão 26657)
+#   DROITE_JOIN_P2P_PORT   porta P2P do novo nó (padrão 26656)
+#   DROITE_KEYRING    keyring do operador (padrão test — usar "os"/"file" em produção)
+#   DROITED_BIN       binário droited (padrão: /tmp/bin/droited ou PATH)
 #
 # Após sincronizar, para virar validador: docs/MAINNET.md (seção "Virar validador").
 set -euo pipefail
 cd "$(dirname "$(dirname "${BASH_SOURCE[0]}")")"
 source scripts/lib.sh
 
-MONIKER="${1:?uso: TRANSFEA_JOIN_RPC=... TRANSFEA_JOIN_PEERS=... ./scripts/join.sh <moniker> [--start]}"
+MONIKER="${1:?uso: DROITE_JOIN_RPC=... DROITE_JOIN_PEERS=... ./scripts/join.sh <moniker> [--start]}"
 START_NODE=0
 [[ "${2:-}" == "--start" ]] && START_NODE=1
 
-JOIN_RPC="${TRANSFEA_JOIN_RPC:?defina TRANSFEA_JOIN_RPC (RPC de um nó ativo da rede)}"
-JOIN_PEERS="${TRANSFEA_JOIN_PEERS:?defina TRANSFEA_JOIN_PEERS (nodeID@host:26656 de nós ativos)}"
-NODE_HOME="${TRANSFEA_JOIN_HOME:-$HOME/.transfea-node}"
-RPC_PORT="${TRANSFEA_JOIN_RPC_PORT:-26657}"
-P2P_PORT="${TRANSFEA_JOIN_P2P_PORT:-26656}"
-BIN="${TRANSFEAD_BIN:-}"
-[[ -z "$BIN" && -x /tmp/bin/transfead ]] && BIN=/tmp/bin/transfead
-BIN="${BIN:-transfead}"
+JOIN_RPC="${DROITE_JOIN_RPC:?defina DROITE_JOIN_RPC (RPC de um nó ativo da rede)}"
+JOIN_PEERS="${DROITE_JOIN_PEERS:?defina DROITE_JOIN_PEERS (nodeID@host:26656 de nós ativos)}"
+NODE_HOME="${DROITE_JOIN_HOME:-$HOME/.droite-node}"
+RPC_PORT="${DROITE_JOIN_RPC_PORT:-26657}"
+P2P_PORT="${DROITE_JOIN_P2P_PORT:-26656}"
+BIN="${DROITED_BIN:-}"
+[[ -z "$BIN" && -x /tmp/bin/droited ]] && BIN=/tmp/bin/droited
+BIN="${BIN:-droited}"
 
 HEIGHT_RPC="$(curl -s --max-time 10 "$JOIN_RPC/status" | grep -o '"latest_block_height":"[0-9]*"' | grep -o '[0-9]*' | tail -1)"
 [[ -n "$HEIGHT_RPC" ]] || { echo "RPC $JOIN_RPC não respondeu"; exit 1; }

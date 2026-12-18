@@ -8,8 +8,8 @@ import (
 
 	svrcmd "github.com/cosmos/cosmos-sdk/server/cmd"
 
-	"github.com/transfea/chain/app"
-	"github.com/transfea/chain/cmd/transfead/cmd"
+	"github.com/hibrity/droite/app"
+	"github.com/hibrity/droite/cmd/droited/cmd"
 )
 
 func main() {

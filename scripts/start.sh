@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# start.sh — sobe a testnet da Transfea com 4 validadores.
+# start.sh — sobe a testnet da Droite com 4 validadores.
 #
 #   ./scripts/start.sh            → docker compose (padrão se disponível)
-#   TRANSFEA_MODE=local ./scripts/start.sh  → nós direto no host
+#   DROITE_MODE=local ./scripts/start.sh  → nós direto no host
 #   ./scripts/start.sh --force    → recria o gênese com chaves novas
 #
 # Idempotente: se a rede já está no ar, não faz nada.
@@ -17,7 +17,7 @@ if [[ "$MODE" == "docker" ]]; then
   if [[ "$FORCE_FLAG" == "--force" ]]; then
     docker compose -f docker/docker-compose.yml down -v 2>/dev/null || true
   fi
-  TRANSFEA_INIT_DOCKER=1 docker compose -f docker/docker-compose.yml up -d --build
+  DROITE_INIT_DOCKER=1 docker compose -f docker/docker-compose.yml up -d --build
   log "aguardando node0 abrir o RPC…"
   for _ in $(seq 1 60); do
     if rpc /status >/dev/null 2>&1; then break; fi
@@ -29,8 +29,8 @@ if [[ "$MODE" == "docker" ]]; then
 fi
 
 # ---------- modo local ----------
-BIN=/tmp/bin/transfead
-[[ -x "$BIN" ]] || { echo "compilar antes: (cd chain && go build -o /tmp/bin/transfead ./cmd/transfead)"; exit 1; }
+BIN=/tmp/bin/droited
+[[ -x "$BIN" ]] || { echo "compilar antes: (cd chain && go build -o /tmp/bin/droited ./cmd/droited)"; exit 1; }
 
 # já está no ar?
 if [[ -n "$(get_height 2>/dev/null || true)" ]]; then
@@ -40,7 +40,7 @@ fi
 
 if [[ "$FORCE_FLAG" == "--force" ]]; then
   log "recriando gênese com chaves novas…"
-  pkill -f "transfead start" 2>/dev/null || true
+  pkill -f "droited start" 2>/dev/null || true
   rm -rf "$NET_HOME"
 fi
 
@@ -50,7 +50,7 @@ bash scripts/init_net.sh ${FORCE_FLAG}
 log "subindo $NUM_NODES validadores (modo local)…"
 mkdir -p "$NET_HOME/logs"
 for i in $(seq 0 $((NUM_NODES-1))); do
-  pkill -f "transfead start --home $NET_HOME/node$i" 2>/dev/null || true
+  pkill -f "droited start --home $NET_HOME/node$i" 2>/dev/null || true
   nohup "$BIN" start --home "$NET_HOME/node$i" --pruning nothing \
     > "$NET_HOME/logs/node$i.log" 2>&1 &
   echo $! > "$NET_HOME/node$i.pid"

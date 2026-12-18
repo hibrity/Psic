@@ -1,4 +1,4 @@
-module github.com/transfea/chain
+module github.com/hibrity/droite
 
 go 1.25.0
 

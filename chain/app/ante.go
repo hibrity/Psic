@@ -16,7 +16,7 @@ type HandlerOptions struct {
 // checa assinaturas e números de conta e deduz as taxas do primeiro signatário.
 // As taxas são queimadas? Não: vão para o fee_collector e são redistribuídas
 // aos stakers pelo x/distribution. Nada de emissão: sem x/mint não existe
-// criação de novos TRF em nenhum ponto do ciclo de blocos.
+// criação de novos DRT em nenhum ponto do ciclo de blocos.
 func NewAnteHandler(options HandlerOptions) (sdk.AnteHandler, error) {
 	if options.AccountKeeper == nil {
 		return nil, errors.New("account keeper é obrigatório para o ante builder")

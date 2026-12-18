@@ -27,7 +27,7 @@ import (
 	authcmd "github.com/cosmos/cosmos-sdk/x/auth/client/cli"
 	genutilcli "github.com/cosmos/cosmos-sdk/x/genutil/client/cli"
 
-	"github.com/transfea/chain/app"
+	"github.com/hibrity/droite/app"
 )
 
 // initCometBFTConfig retorna a config do CometBFT com ajustes da testnet.
@@ -43,7 +43,7 @@ func initCometBFTConfig() *cmtcfg.Config {
 // initAppConfig retorna o template e os padrões do app.toml.
 func initAppConfig() (string, interface{}) {
 	srvCfg := serverconfig.DefaultConfig()
-	// preço mínimo de gás padrão dos validadores da testnet (pago em TRF)
+	// preço mínimo de gás padrão dos validadores da testnet (pago em DRT)
 	srvCfg.MinGasPrices = "0.0025" + app.BondDenom
 
 	return serverconfig.DefaultConfigTemplate, srvCfg
@@ -77,7 +77,7 @@ func initRootCmd(
 	)
 }
 
-// genesisCommand monta o comando `transfead genesis`.
+// genesisCommand monta o comando `droited genesis`.
 func genesisCommand(txConfig client.TxConfig, basicManager module.BasicManager, cmds ...*cobra.Command) *cobra.Command {
 	cmd := genutilcli.Commands(txConfig, basicManager, app.DefaultNodeHome)
 
@@ -140,7 +140,7 @@ func newApp(
 	appOpts servertypes.AppOptions,
 ) servertypes.Application {
 	baseappOptions := server.DefaultBaseappOptions(appOpts)
-	return app.NewTransfeaApp(
+	return app.NewDroiteApp(
 		logger, db, traceStore, true,
 		appOpts,
 		baseappOptions...,
@@ -165,16 +165,16 @@ func appExport(
 
 	appOpts = viperAppOpts
 
-	var transfeaApp *app.TransfeaApp
+	var droiteApp *app.DroiteApp
 	if height != -1 {
-		transfeaApp = app.NewTransfeaApp(logger, db, traceStore, false, appOpts)
+		droiteApp = app.NewDroiteApp(logger, db, traceStore, false, appOpts)
 
-		if err := transfeaApp.LoadHeight(height); err != nil {
+		if err := droiteApp.LoadHeight(height); err != nil {
 			return servertypes.ExportedApp{}, err
 		}
 	} else {
-		transfeaApp = app.NewTransfeaApp(logger, db, traceStore, true, appOpts)
+		droiteApp = app.NewDroiteApp(logger, db, traceStore, true, appOpts)
 	}
 
-	return transfeaApp.ExportAppStateAndValidators(forZeroHeight, jailAllowedAddrs, modulesToExport)
+	return droiteApp.ExportAppStateAndValidators(forZeroHeight, jailAllowedAddrs, modulesToExport)
 }

@@ -19,7 +19,7 @@ print(json.load(sys.stdin)['address'])
   log "conta '$NAME' criada"
 fi
 
-BAL="$(get_balance_utrf "$ADDR")"
+BAL="$(get_balance_udrt "$ADDR")"
 echo "Nome:     $NAME"
 echo "Endereço: $ADDR"
-echo "Saldo:    $(utrf_to_trf "$BAL") TRF ($BAL utrf)"
+echo "Saldo:    $(udrt_to_trf "$BAL") DRT ($BAL udrt)"

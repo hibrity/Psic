@@ -1,8 +1,8 @@
-# Lançamento da Mainnet — Transfea Network
+# Lançamento da Mainnet — Droite Network
 
 Plano para sair da testnet local (4 validadores no mesmo servidor) e operar a
-Transfea como rede pública de verdade. As regras da moeda **não mudam**: supply
-fixo de 1.000.000.000 TRF, sem inflação, staking remunerado só por taxas
+Droite como rede pública de verdade. As regras da moeda **não mudam**: supply
+fixo de 1.000.000.000 DRT, sem inflação, staking remunerado só por taxas
 (veja [TOKENOMICS.md](TOKENOMICS.md)).
 
 ## Visão geral dos estágios
@@ -28,27 +28,27 @@ Este documento cobre o **estágio 3**.
 
 O gênese da mainnet define **quem** recebe o supply. Antes de gerar, os operadores combinam:
 
-- Quantos TRF cada validador recebe no gênese (a testnet usa 25M por validador —
-  ajustável, desde que a soma total seja exatamente 1.000.000.000.000.000 utrf);
+- Quantos DRT cada validador recebe no gênese (a testnet usa 25M por validador —
+  ajustável, desde que a soma total seja exatamente 1.000.000.000.000.000 udrt);
 - Quem controla a tesouraria dos 900M restantes → **obrigatoriamente multi-sig**
   (passo 3);
-- O `chain-id` definitivo (ex.: `transfea-1`, escolhido uma vez e nunca mais alterado).
+- O `chain-id` definitivo (ex.: `droite-1`, escolhido uma vez e nunca mais alterado).
 
 ## Passo 2 — Coletar gentxs dos validadores
 
 Cada operador, na sua própria VPS, gera seu nó e seu gentx **com chaves novas**:
 
 ```bash
-git clone <repo> && cd transfea
-cd chain && go build -o /usr/local/bin/transfead ./cmd/transfead && cd ..
+git clone <repo> && cd droite
+cd chain && go build -o /usr/local/bin/droited ./cmd/droited && cd ..
 
 # inicializa apenas o próprio nó (sem o init_net.sh dos 4 nós locais):
-transfead init <moniker> --chain-id transfea-1 --default-denom utrf
-transfead keys add valmeu --keyring-backend os          # keyring COM senha
+droited init <moniker> --chain-id droite-1 --default-denom udrt
+droited keys add valmeu --keyring-backend os          # keyring COM senha
 # recebe o gênese provisório do coordenador e adiciona saldo do próprio validador:
-transfead genesis add-genesis-account <addr> 25000000000000utrf
+droited genesis add-genesis-account <addr> 25000000000000udrt
 # gera o gentx (auto-delegação) e envia ao coordenador:
-transfead genesis gentx valmeu 10000000000000utrf --chain-id transfea-1 \
+droited genesis gentx valmeu 10000000000000udrt --chain-id droite-1 \
   --keyring-backend os --output-document gentx-valmeu.json
 ```
 
@@ -59,16 +59,16 @@ confere a soma (python do `init_net.sh` serve de referência) e distribui o
 `genesis.json` final para todos.
 
 > Regra inegociável: **a soma dos balances do gênese final = exatamente
-> 1.000.000.000.000.000 utrf**, sem nenhum extra.
+> 1.000.000.000.000.000 udrt**, sem nenhum extra.
 
 ## Passo 3 — Tesouraria multi-sig
 
-Nenhuma pessoa pode mover os 900M TRF sozinha. Antes de congelar o gênese:
+Nenhuma pessoa pode mover os 900M DRT sozinha. Antes de congelar o gênese:
 
 ```bash
 # no servidor de um dos assinadores (com as pubkeys de todos):
 ./scripts/multisig.sh create tesouraria-ms 3 <key1> <key2> <key3> <key4>
-# → endereço transfea1… que recebe os 900M no gênese
+# → endereço droite1… que recebe os 900M no gênese
 ```
 
 Depois, toda movimentação da tesouraria segue o fluxo de 4 passos:
@@ -89,8 +89,8 @@ O primeiro validador sobe e o RPC dele fica temporariamente acessível aos
 outros operadores; os demais entram com:
 
 ```bash
-TRANSFEA_JOIN_RPC=https://rpc.transfea.exemplo:443 \
-TRANSFEA_JOIN_PEERS=<nodeID>@<host1>:26656,<nodeID2>@<host2>:26656 \
+DROITE_JOIN_RPC=https://rpc.droite.exemplo:443 \
+DROITE_JOIN_PEERS=<nodeID>@<host1>:26656,<nodeID2>@<host2>:26656 \
 ./scripts/join.sh <moniker> --start
 ```
 
@@ -104,22 +104,22 @@ Após sincronizado, cada operador publica sua candidatura (usa o saldo próprio
 do gênese para o stake):
 
 ```bash
-PUBKEY="$(transfead tendermint show-validator --home ~/.transfea-node)"
-transfead tx staking create-validator \
-  --amount 10000000000000utrf \
+PUBKEY="$(droited tendermint show-validator --home ~/.droite-node)"
+droited tx staking create-validator \
+  --amount 10000000000000udrt \
   --pubkey "$PUBKEY" \
   --moniker "<moniker>" \
   --commission-rate 0.05 --commission-max-rate 0.20 --commission-max-change-rate 0.01 \
   --min-self-delegation 1 \
-  --from valmeu --chain-id transfea-1 \
-  --keyring-backend os --gas 200000 --gas-prices 0.0025utrf -y
+  --from valmeu --chain-id droite-1 \
+  --keyring-backend os --gas 200000 --gas-prices 0.0025udrt -y
 ```
 
 A rede produz blocos quando ≥ 2/3 do poder de votação está online.
 
 ## Passo 6 — Operação contínua (checklist por validador)
 
-- [ ] `transfead` como serviço systemd (`Restart=always`) ou contêiner com restart
+- [ ] `droited` como serviço systemd (`Restart=always`) ou contêiner com restart
 - [ ] Monitorar `tendermint show-validator` contra slash: faltas de assinatura
       (jail de 60s na testnet — revise `downtime_jail_duration` para mainnet, ex. 10min)
 - [ ] Backup seguro do keyring (nunca em repositório, nunca em texto plano)
@@ -137,7 +137,7 @@ no gênese (mesmo python do `init_net.sh`):
 |---|---|---|
 | `gov.voting_period` | 300s | 72h (259200s) |
 | `gov.expedited_voting_period` | 60s | 24h (86400s) |
-| `gov.min_deposit` | 25 TRF | 2.500 TRF |
+| `gov.min_deposit` | 25 DRT | 2.500 DRT |
 | `slashing.downtime_jail_duration` | 60s | 600s |
 | `slashing.signed_blocks_window` | 100 | 10.000 |
 

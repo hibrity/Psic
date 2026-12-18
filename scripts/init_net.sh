@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# init_net.sh — inicializa o gênese e as chaves dos 4 validadores da Transfea.
+# init_net.sh — inicializa o gênese e as chaves dos 4 validadores da Droite.
 # Usado pelo start.sh (modo docker: roda dentro do contêiner de init;
 # modo local: roda no host). Idempotente: se o gênese já existe, não refaz.
 # Use --force para recomeçar do zero (chaves novas).
 set -euo pipefail
 
-CHAIN_ID="${CHAIN_ID:-transfea-1}"
-DENOM="utrf"
+CHAIN_ID="${CHAIN_ID:-droite-1}"
+DENOM="udrt"
 NUM_NODES=4
-NET_HOME="${TRANSFEA_NET_HOME:-$HOME/.transfea-net}"
-BIN="${TRANSFEAD_BIN:-transfead}"
+NET_HOME="${DROITE_NET_HOME:-$HOME/.droite-net}"
+BIN="${DROITED_BIN:-droited}"
 
 # modo local usa o binário compilado em /tmp/bin quando disponível
-if [[ -x /tmp/bin/transfead ]]; then
-  BIN=/tmp/bin/transfead
+if [[ -x /tmp/bin/droited ]]; then
+  BIN=/tmp/bin/droited
 fi
 
 FORCE=0
@@ -34,7 +34,7 @@ GENESIS="$NET_HOME/node0/config/genesis.json"
 echo "[init] 1/6 inicializando $NUM_NODES nós (chain-id $CHAIN_ID)…"
 for i in $(seq 0 $((NUM_NODES-1))); do
   rm -rf "$NET_HOME/node$i"
-  "$BIN" init "transfea-$i" --chain-id "$CHAIN_ID" --home "$NET_HOME/node$i" --default-denom "$DENOM" >/dev/null 2>&1
+  "$BIN" init "droite-$i" --chain-id "$CHAIN_ID" --home "$NET_HOME/node$i" --default-denom "$DENOM" >/dev/null 2>&1
 done
 
 echo "[init] 2/6 criando chaves dos validadores e da tesouraria…"
@@ -48,8 +48,8 @@ for i in $(seq 0 $((NUM_NODES-1))); do
 done
 
 echo "[init] 3/6 alocando o supply do gênese (100% do supply fixo)…"
-# Tesouraria: 900.000.000 TRF | Cada validador: 25.000.000 TRF
-# Total = 1.000.000.000 TRF = 1.000.000.000.000.000 utrf
+# Tesouraria: 900.000.000 DRT | Cada validador: 25.000.000 DRT
+# Total = 1.000.000.000 DRT = 1.000.000.000.000.000 udrt
 for i in $(seq 0 $((NUM_NODES-1))); do
   ADDR="$("$BIN" keys show "val$i" -a --keyring-backend test --home "$NET_HOME/node$i")"
   if [[ $i -eq 0 ]]; then
@@ -84,12 +84,12 @@ with open(path) as f:
 
 app = g["app_state"]
 
-# Staking: denom de vínculo é utrf
-app["staking"]["params"]["bond_denom"] = "utrf"
+# Staking: denom de vínculo é udrt
+app["staking"]["params"]["bond_denom"] = "udrt"
 
-# Governança: depósito mínimo de 25 TRF e votação de 5 min na testnet
+# Governança: depósito mínimo de 25 DRT e votação de 5 min na testnet
 gov = app["gov"]["params"]
-gov["min_deposit"] = [{"denom": "utrf", "amount": "25000000"}]
+gov["min_deposit"] = [{"denom": "udrt", "amount": "25000000"}]
 gov["voting_period"] = "300s"
 gov["expedited_voting_period"] = "60s"
 
@@ -101,21 +101,21 @@ sl["downtime_jail_duration"] = "60s"
 sl["slash_fraction_double_sign"] = "0.010000000000000000"
 sl["slash_fraction_downtime"] = "0.000100000000000000"
 
-# Banco: metadados da moeda TRF (6 casas)
+# Banco: metadados da moeda DRT (6 casas)
 app["bank"]["denom_metadata"] = [{
-    "description": "Moeda nativa da Transfea Network",
+    "description": "Moeda nativa da Droite Network",
     "denom_units": [
-        {"denom": "utrf", "exponent": 0, "aliases": ["microtransfea"]},
-        {"denom": "TRF", "exponent": 6, "aliases": []},
+        {"denom": "udrt", "exponent": 0, "aliases": ["microdroite"]},
+        {"denom": "DRT", "exponent": 6, "aliases": []},
     ],
-    "base": "utrf",
-    "display": "TRF",
-    "name": "Transfea",
-    "symbol": "TRF",
+    "base": "udrt",
+    "display": "DRT",
+    "name": "Droite",
+    "symbol": "DRT",
 }]
 
 # Supply do banco = soma exata de todos os balances.
-# Todo o supply de 1.000.000.000.000.000 utrf nasce aqui; NADA é criado
+# Todo o supply de 1.000.000.000.000.000 udrt nasce aqui; NADA é criado
 # depois (x/mint não existe na chain — sem inflação, nunca).
 total = {}
 for bal in app["bank"]["balances"]:
@@ -123,11 +123,11 @@ for bal in app["bank"]["balances"]:
         total[c["denom"]] = total.get(c["denom"], 0) + int(c["amount"])
 app["bank"]["supply"] = [{"denom": d, "amount": str(a)} for d, a in sorted(total.items())]
 
-assert total.get("utrf") == 1_000_000_000_000_000, f"supply do gênese errado: {total}"
+assert total.get("udrt") == 1_000_000_000_000_000, f"supply do gênese errado: {total}"
 
 with open(path, "w") as f:
     json.dump(g, f, indent=2)
-print(f"[init] supply do gênese: {total['utrf']} utrf (1.000.000.000 TRF) ✓")
+print(f"[init] supply do gênese: {total['udrt']} udrt (1.000.000.000 DRT) ✓")
 PY
 
 echo "[init] 5/6 propagando gênese e configurando peers…"
@@ -141,7 +141,7 @@ for i in $(seq 0 $((NUM_NODES-1))); do
 done
 
 # persistent peers: todos apontam para node0
-DOCKER_MODE="${TRANSFEA_INIT_DOCKER:-0}"
+DOCKER_MODE="${DROITE_INIT_DOCKER:-0}"
 for i in $(seq 0 $((NUM_NODES-1))); do
   CFG="$NET_HOME/node$i/config/config.toml"
   if [[ "$DOCKER_MODE" == "1" ]]; then

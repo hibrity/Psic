@@ -75,19 +75,19 @@ import (
 	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
 )
 
-// Denominação base da moeda Transfea. 1 TRF = 1.000.000 utrf.
-const BondDenom = "utrf"
+// Denominação base da moeda Droite. 1 DRT = 1.000.000 udrt.
+const BondDenom = "udrt"
 
-const appName = "transfea"
+const appName = "droite"
 
-// Bech32Prefixes da rede Transfea.
+// Bech32Prefixes da rede Droite.
 const (
-	Bech32PrefixAccAddr  = "transfea"
-	Bech32PrefixAccPub   = "transfeapub"
-	Bech32PrefixValAddr  = "transfeavaloper"
-	Bech32PrefixValPub   = "transfeavaloperpub"
-	Bech32PrefixConsAddr = "transfeavalcons"
-	Bech32PrefixConsPub  = "transfeavalconspub"
+	Bech32PrefixAccAddr  = "droite"
+	Bech32PrefixAccPub   = "droitepub"
+	Bech32PrefixValAddr  = "droitevaloper"
+	Bech32PrefixValPub   = "droitevaloperpub"
+	Bech32PrefixConsAddr = "droitevalcons"
+	Bech32PrefixConsPub  = "droitevalconspub"
 )
 
 func init() {
@@ -98,11 +98,11 @@ func init() {
 }
 
 var (
-	// DefaultNodeHome é o diretório padrão dos nós (`~/.transfea`).
+	// DefaultNodeHome é o diretório padrão dos nós (`~/.droite`).
 	DefaultNodeHome string
 
 	// Permissões das contas de módulo.
-	// Sem x/mint: NENHUMA conta tem permissão Minter — nada pode criar TRF.
+	// Sem x/mint: NENHUMA conta tem permissão Minter — nada pode criar DRT.
 	maccPerms = map[string][]string{
 		authtypes.FeeCollectorName:     nil,
 		distrtypes.ModuleName:          nil,
@@ -113,13 +113,13 @@ var (
 )
 
 var (
-	_ runtime.AppI            = (*TransfeaApp)(nil)
-	_ servertypes.Application = (*TransfeaApp)(nil)
+	_ runtime.AppI            = (*DroiteApp)(nil)
+	_ servertypes.Application = (*DroiteApp)(nil)
 )
 
-// TransfeaApp é a aplicação da blockchain Transfea.
+// DroiteApp é a aplicação da blockchain Droite.
 // Módulos: auth, bank, staking, distribution, slashing, gov (+ params, genutil e consensus, infraestrutura).
-type TransfeaApp struct {
+type DroiteApp struct {
 	*baseapp.BaseApp
 	legacyAmino       *codec.LegacyAmino
 	appCodec          codec.Codec
@@ -150,21 +150,21 @@ type TransfeaApp struct {
 
 func init() {
 	var err error
-	DefaultNodeHome, err = clienthelpers.GetNodeHomeDirectory(".transfea")
+	DefaultNodeHome, err = clienthelpers.GetNodeHomeDirectory(".droite")
 	if err != nil {
 		panic(err)
 	}
 }
 
-// NewTransfeaApp retorna uma TransfeaApp inicializada.
-func NewTransfeaApp(
+// NewDroiteApp retorna uma DroiteApp inicializada.
+func NewDroiteApp(
 	logger log.Logger,
 	db dbm.DB,
 	traceStore io.Writer,
 	loadLatest bool,
 	appOpts servertypes.AppOptions,
 	baseAppOptions ...func(*baseapp.BaseApp),
-) *TransfeaApp {
+) *DroiteApp {
 	interfaceRegistry, _ := types.NewInterfaceRegistryWithOptions(types.InterfaceRegistryOptions{
 		ProtoFiles: proto.HybridResolver,
 		SigningOptions: signing.Options{
@@ -205,7 +205,7 @@ func NewTransfeaApp(
 	}
 
 	tkeys := storetypes.NewTransientStoreKeys(paramstypes.TStoreKey)
-	app := &TransfeaApp{
+	app := &DroiteApp{
 		BaseApp:           bApp,
 		legacyAmino:       legacyAmino,
 		appCodec:          appCodec,
@@ -283,7 +283,7 @@ func NewTransfeaApp(
 
 	/****  Opções de módulos ****/
 
-	// Gerenciador de módulos da Transfea.
+	// Gerenciador de módulos da Droite.
 	app.ModuleManager = module.NewManager(
 		genutil.NewAppModule(
 			app.AccountKeeper, app.StakingKeeper, app,
@@ -314,7 +314,7 @@ func NewTransfeaApp(
 	app.BasicModuleManager.RegisterInterfaces(interfaceRegistry)
 
 	// No begin block: distribuição -> slashing -> staking
-	// (sem x/mint: nenhuma emissão de novos tokens, a inflação não existe na Transfea)
+	// (sem x/mint: nenhuma emissão de novos tokens, a inflação não existe na Droite)
 	app.ModuleManager.SetOrderBeginBlockers(
 		distrtypes.ModuleName,
 		slashingtypes.ModuleName,
@@ -382,7 +382,7 @@ func NewTransfeaApp(
 	return app
 }
 
-func (app *TransfeaApp) setAnteHandler(txConfig client.TxConfig) {
+func (app *DroiteApp) setAnteHandler(txConfig client.TxConfig) {
 	anteHandler, err := NewAnteHandler(
 		HandlerOptions{
 			ante.HandlerOptions{
@@ -400,7 +400,7 @@ func (app *TransfeaApp) setAnteHandler(txConfig client.TxConfig) {
 	app.SetAnteHandler(anteHandler)
 }
 
-func (app *TransfeaApp) setPostHandler() {
+func (app *DroiteApp) setPostHandler() {
 	postHandler, err := posthandler.NewPostHandler(
 		posthandler.HandlerOptions{},
 	)
@@ -412,29 +412,29 @@ func (app *TransfeaApp) setPostHandler() {
 }
 
 // Name retorna o nome da App.
-func (app *TransfeaApp) Name() string { return app.BaseApp.Name() }
+func (app *DroiteApp) Name() string { return app.BaseApp.Name() }
 
 // PreBlocker roda a cada bloco antes do begin block.
-func (app *TransfeaApp) PreBlocker(ctx sdk.Context, _ *abci.RequestFinalizeBlock) (*sdk.ResponsePreBlock, error) {
+func (app *DroiteApp) PreBlocker(ctx sdk.Context, _ *abci.RequestFinalizeBlock) (*sdk.ResponsePreBlock, error) {
 	return app.ModuleManager.PreBlock(ctx)
 }
 
 // BeginBlocker roda no início de cada bloco.
-func (app *TransfeaApp) BeginBlocker(ctx sdk.Context) (sdk.BeginBlock, error) {
+func (app *DroiteApp) BeginBlocker(ctx sdk.Context) (sdk.BeginBlock, error) {
 	return app.ModuleManager.BeginBlock(ctx)
 }
 
 // EndBlocker roda no fim de cada bloco.
-func (app *TransfeaApp) EndBlocker(ctx sdk.Context) (sdk.EndBlock, error) {
+func (app *DroiteApp) EndBlocker(ctx sdk.Context) (sdk.EndBlock, error) {
 	return app.ModuleManager.EndBlock(ctx)
 }
 
-func (a *TransfeaApp) Configurator() module.Configurator {
+func (a *DroiteApp) Configurator() module.Configurator {
 	return a.configurator
 }
 
 // InitChainer aplica o gênese no primeiro bloco.
-func (app *TransfeaApp) InitChainer(ctx sdk.Context, req *abci.RequestInitChain) (*abci.ResponseInitChain, error) {
+func (app *DroiteApp) InitChainer(ctx sdk.Context, req *abci.RequestInitChain) (*abci.ResponseInitChain, error) {
 	var genesisState GenesisState
 	if err := json.Unmarshal(req.AppStateBytes, &genesisState); err != nil {
 		panic(err)
@@ -443,32 +443,32 @@ func (app *TransfeaApp) InitChainer(ctx sdk.Context, req *abci.RequestInitChain)
 }
 
 // LoadHeight carrega um estado em altura específica.
-func (app *TransfeaApp) LoadHeight(height int64) error {
+func (app *DroiteApp) LoadHeight(height int64) error {
 	return app.LoadVersion(height)
 }
 
 // LegacyAmino retorna o amino codec (uso em testes/integrações).
-func (app *TransfeaApp) LegacyAmino() *codec.LegacyAmino {
+func (app *DroiteApp) LegacyAmino() *codec.LegacyAmino {
 	return app.legacyAmino
 }
 
 // AppCodec retorna o app codec.
-func (app *TransfeaApp) AppCodec() codec.Codec {
+func (app *DroiteApp) AppCodec() codec.Codec {
 	return app.appCodec
 }
 
 // InterfaceRegistry retorna o interface registry.
-func (app *TransfeaApp) InterfaceRegistry() types.InterfaceRegistry {
+func (app *DroiteApp) InterfaceRegistry() types.InterfaceRegistry {
 	return app.interfaceRegistry
 }
 
 // TxConfig retorna o TxConfig.
-func (app *TransfeaApp) TxConfig() client.TxConfig {
+func (app *DroiteApp) TxConfig() client.TxConfig {
 	return app.txConfig
 }
 
 // AutoCliOpts retorna as opções do AutoCLI.
-func (app *TransfeaApp) AutoCliOpts() autocli.AppOptions {
+func (app *DroiteApp) AutoCliOpts() autocli.AppOptions {
 	modules := make(map[string]appmodule.AppModule, 0)
 	for _, m := range app.ModuleManager.Modules {
 		if moduleWithName, ok := m.(module.HasName); ok {
@@ -488,23 +488,23 @@ func (app *TransfeaApp) AutoCliOpts() autocli.AppOptions {
 	}
 }
 
-// SimulationManager não é usado pela Transfea (sem simulador de fuzz).
-func (app *TransfeaApp) SimulationManager() *module.SimulationManager {
+// SimulationManager não é usado pela Droite (sem simulador de fuzz).
+func (app *DroiteApp) SimulationManager() *module.SimulationManager {
 	return nil
 }
 
 // DefaultGenesis retorna o gênese padrão dos módulos registrados.
-func (a *TransfeaApp) DefaultGenesis() map[string]json.RawMessage {
+func (a *DroiteApp) DefaultGenesis() map[string]json.RawMessage {
 	return a.BasicModuleManager.DefaultGenesis(a.appCodec)
 }
 
 // GetKey retorna a KVStoreKey de um store.
-func (app *TransfeaApp) GetKey(storeKey string) *storetypes.KVStoreKey {
+func (app *DroiteApp) GetKey(storeKey string) *storetypes.KVStoreKey {
 	return app.keys[storeKey]
 }
 
 // GetStoreKeys retorna todas as chaves de store.
-func (app *TransfeaApp) GetStoreKeys() []storetypes.StoreKey {
+func (app *DroiteApp) GetStoreKeys() []storetypes.StoreKey {
 	keys := make([]storetypes.StoreKey, 0, len(app.keys))
 	for _, key := range app.keys {
 		keys = append(keys, key)
@@ -514,13 +514,13 @@ func (app *TransfeaApp) GetStoreKeys() []storetypes.StoreKey {
 }
 
 // GetSubspace retorna o subspace de params de um módulo.
-func (app *TransfeaApp) GetSubspace(moduleName string) paramstypes.Subspace {
+func (app *DroiteApp) GetSubspace(moduleName string) paramstypes.Subspace {
 	subspace, _ := app.ParamsKeeper.GetSubspace(moduleName)
 	return subspace
 }
 
 // RegisterAPIRoutes registra as rotas da API.
-func (app *TransfeaApp) RegisterAPIRoutes(apiSvr *api.Server, apiConfig config.APIConfig) {
+func (app *DroiteApp) RegisterAPIRoutes(apiSvr *api.Server, apiConfig config.APIConfig) {
 	clientCtx := apiSvr.ClientCtx
 	authtx.RegisterGRPCGatewayRoutes(clientCtx, apiSvr.GRPCGatewayRouter)
 	cmtservice.RegisterGRPCGatewayRoutes(clientCtx, apiSvr.GRPCGatewayRouter)
@@ -533,12 +533,12 @@ func (app *TransfeaApp) RegisterAPIRoutes(apiSvr *api.Server, apiConfig config.A
 }
 
 // RegisterTxService implementa Application.RegisterTxService.
-func (app *TransfeaApp) RegisterTxService(clientCtx client.Context) {
+func (app *DroiteApp) RegisterTxService(clientCtx client.Context) {
 	authtx.RegisterTxService(app.BaseApp.GRPCQueryRouter(), clientCtx, app.BaseApp.Simulate, app.interfaceRegistry)
 }
 
 // RegisterTendermintService implementa Application.RegisterTendermintService.
-func (app *TransfeaApp) RegisterTendermintService(clientCtx client.Context) {
+func (app *DroiteApp) RegisterTendermintService(clientCtx client.Context) {
 	cmtApp := server.NewCometABCIWrapper(app)
 	cmtservice.RegisterTendermintService(
 		clientCtx,
@@ -548,7 +548,7 @@ func (app *TransfeaApp) RegisterTendermintService(clientCtx client.Context) {
 	)
 }
 
-func (app *TransfeaApp) RegisterNodeService(clientCtx client.Context, cfg config.Config) {
+func (app *DroiteApp) RegisterNodeService(clientCtx client.Context, cfg config.Config) {
 	nodeservice.RegisterNodeService(clientCtx, app.GRPCQueryRouter(), cfg)
 }
 

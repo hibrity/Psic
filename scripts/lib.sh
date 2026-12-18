@@ -1,29 +1,29 @@
 #!/usr/bin/env bash
-# lib.sh — funções compartilhadas dos scripts da Transfea.
+# lib.sh — funções compartilhadas dos scripts da Droite.
 # Modos de execução:
-#   TRANSFEA_MODE=docker  → comanda os nós via `docker compose exec`
-#   TRANSFEA_MODE=local   → roda transfead direto no host (testnet em ~/.transfea-net)
+#   DROITE_MODE=docker  → comanda os nós via `docker compose exec`
+#   DROITE_MODE=local   → roda droited direto no host (testnet em ~/.droite-net)
 set -euo pipefail
 
-CHAIN_ID="${CHAIN_ID:-transfea-1}"
-DENOM="utrf"
-DECIMALS=1000000                      # 1 TRF = 1.000.000 utrf
-TOTAL_SUPPLY_UTRF=1000000000000000    # 1.000.000.000 TRF em utrf
+CHAIN_ID="${CHAIN_ID:-droite-1}"
+DENOM="udrt"
+DECIMALS=1000000                      # 1 DRT = 1.000.000 udrt
+TOTAL_SUPPLY_UDRT=1000000000000000    # 1.000.000.000 DRT em udrt
 NUM_NODES=4
-GAS_FLAGS="--gas 200000 --gas-prices 0.0025${DENOM}"   # taxa determinística: 500 utrf (0,0005 TRF)
-KEYRING="${TRANSFEA_KEYRING:-test}"
+GAS_FLAGS="--gas 200000 --gas-prices 0.0025${DENOM}"   # taxa determinística: 500 udrt (0,0005 DRT)
+KEYRING="${DROITE_KEYRING:-test}"
 
 # Resolve a raiz do repositório (pai de scripts/)
-TRANSFEA_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DROITE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # Detecta o modo: docker (default se docker compose disponível) ou local.
 detect_mode() {
-  if [[ -n "${TRANSFEA_MODE:-}" ]]; then
-    echo "$TRANSFEA_MODE"
+  if [[ -n "${DROITE_MODE:-}" ]]; then
+    echo "$DROITE_MODE"
     return
   fi
   if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1 \
-     && docker compose -f "$TRANSFEA_ROOT/docker/docker-compose.yml" ps 2>/dev/null | grep -q node0; then
+     && docker compose -f "$DROITE_ROOT/docker/docker-compose.yml" ps 2>/dev/null | grep -q node0; then
     echo "docker"
   else
     echo "local"
@@ -31,39 +31,39 @@ detect_mode() {
 }
 
 MODE="$(detect_mode)"
-export TRANSFEA_MODE="$MODE"
+export DROITE_MODE="$MODE"
 
 # Diretório da rede (modo local)
-NET_HOME="${TRANSFEA_NET_HOME:-$HOME/.transfea-net}"
+NET_HOME="${DROITE_NET_HOME:-$HOME/.droite-net}"
 
 # RPC do node0 no host
-RPC_URL="${TRANSFEA_RPC_URL:-http://localhost:26657}"
+RPC_URL="${DROITE_RPC_URL:-http://localhost:26657}"
 
-# Executa transfead no contexto do node0 (aceita passagem de home alternativa via 2º uso de --home dentro dos args)
+# Executa droited no contexto do node0 (aceita passagem de home alternativa via 2º uso de --home dentro dos args)
 texec() {
   if [[ "$MODE" == "docker" ]]; then
-    docker compose -f "$TRANSFEA_ROOT/docker/docker-compose.yml" exec -T node0 transfead "$@"
+    docker compose -f "$DROITE_ROOT/docker/docker-compose.yml" exec -T node0 droited "$@"
   else
-    /tmp/bin/transfead "$@" --home "$NET_HOME/node0"
+    /tmp/bin/droited "$@" --home "$NET_HOME/node0"
   fi
 }
 
-# Executa transfead num nó específico (1..4 → node0..node3)
+# Executa droited num nó específico (1..4 → node0..node3)
 texec_node() {
   local idx="$1"; shift
   if [[ "$MODE" == "docker" ]]; then
-    docker compose -f "$TRANSFEA_ROOT/docker/docker-compose.yml" exec -T "node$idx" transfead "$@"
+    docker compose -f "$DROITE_ROOT/docker/docker-compose.yml" exec -T "node$idx" droited "$@"
   else
-    /tmp/bin/transfead "$@" --home "$NET_HOME/node$idx"
+    /tmp/bin/droited "$@" --home "$NET_HOME/node$idx"
   fi
 }
 
 # Transação: executa no node0 com keyring test e taxas determinísticas.
 texec_tx() {
   if [[ "$MODE" == "docker" ]]; then
-    docker compose -f "$TRANSFEA_ROOT/docker/docker-compose.yml" exec -T node0 transfead "$@"
+    docker compose -f "$DROITE_ROOT/docker/docker-compose.yml" exec -T node0 droited "$@"
   else
-    /tmp/bin/transfead "$@" --home "$NET_HOME/node0"
+    /tmp/bin/droited "$@" --home "$NET_HOME/node0"
   fi
 }
 
@@ -77,8 +77,8 @@ get_height() {
   rpc /status | grep -o '"latest_block_height":"[0-9]*"' | grep -o '[0-9]*'
 }
 
-# Saldo em utrf de um endereço
-get_balance_utrf() {
+# Saldo em udrt de um endereço
+get_balance_udrt() {
   local addr="$1"
   texec query bank balances "$addr" --output json 2>/dev/null \
     | python3 -c "
@@ -92,13 +92,13 @@ else:
 "
 }
 
-# Converte TRF (float ou inteiro) para utrf
-trf_to_utrf() {
+# Converte DRT (float ou inteiro) para udrt
+trf_to_udrt() {
   python3 -c "from decimal import Decimal; print(int(Decimal('$1') * $DECIMALS))"
 }
 
-# Converte utrf para TRF com 6 casas
-utrf_to_trf() {
+# Converte udrt para DRT com 6 casas
+udrt_to_trf() {
   python3 -c "print(f'{$1 / $DECIMALS:.6f}')"
 }
 
@@ -129,4 +129,4 @@ except Exception:
   return 1
 }
 
-log() { echo "[transfea] $*"; }
+log() { echo "[droite] $*"; }

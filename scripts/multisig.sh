@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# multisig.sh — tesouraria multi-sig da Transfea.
+# multisig.sh — tesouraria multi-sig da Droite.
 #
 # A tesouraria concentra 90% do supply: em mainnet ela DEVE ser uma conta
 # multi-sig (nenhuma pessoa sozinha move o fundo). Fluxo:
@@ -40,17 +40,17 @@ case "$CMD" in
     NAME="${1:?uso: multisig.sh show <nome>}"
     ADDR="$(texec keys show "$NAME" -a --keyring-backend "$KEYRING")"
     echo "Endereço: $ADDR"
-    echo "Saldo:    $(utrf_to_trf "$(get_balance_utrf "$ADDR")") TRF"
+    echo "Saldo:    $(udrt_to_trf "$(get_balance_udrt "$ADDR")") DRT"
     ;;
 
   propose)
-    NAME="${1:?uso: multisig.sh propose <nome-multi> <para> <quantia_TRF>}"
+    NAME="${1:?uso: multisig.sh propose <nome-multi> <para> <quantia_DRT>}"
     TO="${2:?falta o destinatário}"
     AMOUNT="${3:?falta a quantia}"
     [[ "$TO" != *1* ]] && TO="$(texec keys show "$TO" -a --keyring-backend "$KEYRING" | tr -d '\r')"
     FROM="$(texec keys show "$NAME" -a --keyring-backend "$KEYRING")"
     OUT="$STAGING/tx-$(date +%s).json"
-    texec tx bank send "$FROM" "$TO" "$(trf_to_utrf "$AMOUNT")${DENOM}" \
+    texec tx bank send "$FROM" "$TO" "$(trf_to_udrt "$AMOUNT")${DENOM}" \
       $GAS_FLAGS --keyring-backend "$KEYRING" --generate-only > "$OUT"
     log "tx não assinada em $OUT — cada assinador roda: multisig.sh sign $OUT <chave>"
     ;;

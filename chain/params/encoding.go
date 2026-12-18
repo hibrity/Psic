@@ -1,4 +1,4 @@
-// Package params expõe a configuração de encoding da chain Transfea
+// Package params expõe a configuração de encoding da chain Droite
 // para clientes e integrações.
 package params
 

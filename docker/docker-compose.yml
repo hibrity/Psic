@@ -1,75 +1,75 @@
-# Transfea Network — testnet local com 4 validadores.
+# Droite Network — testnet local com 4 validadores.
 # O serviço `init` gera gênese/chaves/peers no volume compartilhado;
-# cada validador inicia com seu próprio home (/transfea/node0..node3).
+# cada validador inicia com seu próprio home (/droite/node0..node3).
 services:
   init:
-    image: transfea/node:latest
-    container_name: transfea-init
+    image: droite/node:latest
+    container_name: droite-init
     volumes:
-      - transfea-data:/transfea
+      - droite-data:/droite
     environment:
-      TRANSFEA_INIT_DOCKER: "1"
-      TRANSFEA_NET_HOME: /transfea
+      DROITE_INIT_DOCKER: "1"
+      DROITE_NET_HOME: /droite
     entrypoint: ["/scripts/init_net.sh"]
 
   node0:
-    image: transfea/node:latest
-    container_name: transfea-node0
+    image: droite/node:latest
+    container_name: droite-node0
     init: true
     depends_on:
       init:
         condition: service_completed_successfully
     volumes:
-      - transfea-data:/transfea
+      - droite-data:/droite
     environment:
-      TRANSFEA_NET_HOME: /transfea
-    command: ["transfead", "start", "--home", "/transfea/node0", "--pruning", "nothing"]
+      DROITE_NET_HOME: /droite
+    command: ["droited", "start", "--home", "/droite/node0", "--pruning", "nothing"]
     ports:
       - "26657:26657"   # RPC
       - "26656:26656"   # P2P
     restart: unless-stopped
 
   node1:
-    image: transfea/node:latest
-    container_name: transfea-node1
+    image: droite/node:latest
+    container_name: droite-node1
     init: true
     depends_on:
       init:
         condition: service_completed_successfully
     volumes:
-      - transfea-data:/transfea
+      - droite-data:/droite
     environment:
-      TRANSFEA_NET_HOME: /transfea
-    command: ["transfead", "start", "--home", "/transfea/node1", "--pruning", "nothing"]
+      DROITE_NET_HOME: /droite
+    command: ["droited", "start", "--home", "/droite/node1", "--pruning", "nothing"]
     restart: unless-stopped
 
   node2:
-    image: transfea/node:latest
-    container_name: transfea-node2
+    image: droite/node:latest
+    container_name: droite-node2
     init: true
     depends_on:
       init:
         condition: service_completed_successfully
     volumes:
-      - transfea-data:/transfea
+      - droite-data:/droite
     environment:
-      TRANSFEA_NET_HOME: /transfea
-    command: ["transfead", "start", "--home", "/transfea/node2", "--pruning", "nothing"]
+      DROITE_NET_HOME: /droite
+    command: ["droited", "start", "--home", "/droite/node2", "--pruning", "nothing"]
     restart: unless-stopped
 
   node3:
-    image: transfea/node:latest
-    container_name: transfea-node3
+    image: droite/node:latest
+    container_name: droite-node3
     init: true
     depends_on:
       init:
         condition: service_completed_successfully
     volumes:
-      - transfea-data:/transfea
+      - droite-data:/droite
     environment:
-      TRANSFEA_NET_HOME: /transfea
-    command: ["transfead", "start", "--home", "/transfea/node3", "--pruning", "nothing"]
+      DROITE_NET_HOME: /droite
+    command: ["droited", "start", "--home", "/droite/node3", "--pruning", "nothing"]
     restart: unless-stopped
 
 volumes:
-  transfea-data:
+  droite-data:

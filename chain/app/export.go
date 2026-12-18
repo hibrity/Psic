@@ -17,7 +17,7 @@ import (
 )
 
 // ExportAppStateAndValidators exporta o estado da aplicação como gênese.
-func (app *TransfeaApp) ExportAppStateAndValidators(forZeroHeight bool, jailAllowedAddrs, modulesToExport []string) (servertypes.ExportedApp, error) {
+func (app *DroiteApp) ExportAppStateAndValidators(forZeroHeight bool, jailAllowedAddrs, modulesToExport []string) (servertypes.ExportedApp, error) {
 	ctx := app.NewContextLegacy(true, cmtproto.Header{Height: app.LastBlockHeight()})
 
 	// exportamos na última altura + 1, que é onde o CometBFT inicia o InitChain
@@ -47,7 +47,7 @@ func (app *TransfeaApp) ExportAppStateAndValidators(forZeroHeight bool, jailAllo
 }
 
 // prepForZeroHeightGenesis prepara um recomeço na altura zero.
-func (app *TransfeaApp) prepForZeroHeightGenesis(ctx sdk.Context, jailAllowedAddrs []string) {
+func (app *DroiteApp) prepForZeroHeightGenesis(ctx sdk.Context, jailAllowedAddrs []string) {
 	applyAllowedAddrs := false
 
 	if len(jailAllowedAddrs) > 0 {
