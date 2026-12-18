@@ -174,6 +174,8 @@ txt = setv(txt, 'allow_duplicate_ip', 'true')
 # RPC laddr (seção [rpc]) e P2P laddr (seção [p2p]) — cuidado com a ordem
 parts = txt.split('[p2p]')
 parts[0] = setv(parts[0], 'laddr', rpc_laddr)
+# carteira web (navegador) fala com a RPC de outra origem → libera CORS
+parts[0] = setv(parts[0], 'cors_allowed_origins', '["*"]')
 parts[1] = setv(parts[1], 'laddr', p2p_laddr)
 txt = '[p2p]'.join(parts)
 

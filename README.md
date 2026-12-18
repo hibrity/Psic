@@ -77,7 +77,20 @@ Taxa determinística: 500 udrt (0,0005 DRT) por transação.
 Delega 500 DRT ao validador `val0` (aceita `val0..val3` ou endereço `droitevaloper…`).
 O DRT em stake passa a validar a rede; recompensas vêm das taxas, distribuídas por `x/distribution`.
 
-### 7. Teste de fumaça ponta a ponta
+### 7. Carteira web (app estilo banco)
+
+```bash
+./scripts/web.sh          # serve a carteira em http://localhost:8080
+```
+
+App PWA instalável (roxo/escuro, estilo banco): criar/importar carteira pela
+frase-semente, PIN de 4 dígitos, saldo em cartão, enviar DRT com confirmação e
+comprovante, receber com QR code, extrato on-chain e stake nos validadores.
+Aponte o servidor RPC no ⚙ Ajustes (padrão `http://localhost:26657`).
+No celular: abra no Chrome e toque em "Adicionar à tela inicial" — o app
+funciona offline (somente leitura após cache) e assina quando o sinal volta.
+
+### 8. Teste de fumaça ponta a ponta
 
 ```bash
 ./tests/smoke_test.sh
@@ -122,7 +135,8 @@ droite/
 ├── docker/
 │   ├── Dockerfile          # imagem do node (multistage)
 │   └── docker-compose.yml  # 4 validadores conectados
-├── scripts/                # start / status / account / send / stake
+├── scripts/                # start / status / account / send / stake / join / multisig / web
+├── web/                    # carteira web (app estilo banco, PWA)
 ├── tests/
 │   └── smoke_test.sh       # teste de fumaça ponta a ponta
 ├── docs/

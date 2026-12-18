@@ -1,0 +1,13 @@
+{
+  "name": "Droite — Carteira",
+  "short_name": "Droite",
+  "description": "Carteira da moeda Droite (DRT) — envio, recebimento, extrato e stake",
+  "start_url": "index.html",
+  "display": "standalone",
+  "background_color": "#0f0b1e",
+  "theme_color": "#6d28d9",
+  "lang": "pt-BR",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
