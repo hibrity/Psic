@@ -16,7 +16,15 @@ export class Sale {
   payloadHash: string;
 
   @Column({ type: "text" })
-  origin: "PDV" | "TOTEM";
+  origin: "PDV" | "TOTEM" | "SCAN";
+
+  /** Vínculo opcional com loja/totem (Fase 2/3 — Scan & Go). */
+  @Index()
+  @Column({ type: "integer", nullable: true })
+  storeId: number | null;
+
+  @Column({ type: "integer", nullable: true })
+  totemId: number | null;
 
   @Column({ type: "text", default: "CONFIRMED" })
   status: "CONFIRMED" | "CONFLICT";

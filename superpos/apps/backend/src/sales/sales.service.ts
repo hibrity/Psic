@@ -10,9 +10,11 @@ import { Sale } from "./sale.entity";
 
 export interface CreateSaleInput {
   clientSaleId: string;
-  origin: "PDV" | "TOTEM";
+  origin: "PDV" | "TOTEM" | "SCAN";
   items: { productId: number; qty: number }[];
   paymentMethod?: string;
+  storeId?: number;
+  totemId?: number;
   /** false = chegou pela fila offline: sem estoque vira CONFLICT, não erro. */
   live?: boolean;
 }
@@ -120,6 +122,8 @@ export class SalesService {
         clientSaleId: input.clientSaleId,
         payloadHash: hash,
         origin: input.origin,
+        storeId: input.storeId ?? null,
+        totemId: input.totemId ?? null,
         status: conflictReason ? "CONFLICT" : "CONFIRMED",
         items,
         subtotalCents: totals.subtotalCents,

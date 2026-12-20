@@ -2,8 +2,15 @@ import type { TypeOrmModuleOptions } from "@nestjs/typeorm";
 import { Category, Product } from "../products/product.entity";
 import { Promotion } from "../promotions/promotion.entity";
 import { Sale } from "../sales/sale.entity";
+import { AuditLog, Plan, Store, Totem, User } from "../management/management.entity";
+import { DeviceEvent, IotSession } from "../iot/iot.entity";
+import { VisionAttempt } from "../vision/vision.entity";
 
-const entities = [Product, Category, Promotion, Sale];
+const entities = [
+  Product, Category, Promotion, Sale,
+  Plan, Store, Totem, User, AuditLog,
+  DeviceEvent, IotSession, VisionAttempt,
+];
 
 /**
  * PostgreSQL em produção/Docker (SUPERPOS_DB_TYPE=postgres, padrão).

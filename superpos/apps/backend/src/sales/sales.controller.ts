@@ -3,6 +3,7 @@ import { ArrayMinSize, IsArray, IsIn, IsInt, IsOptional, IsString, Min, Validate
 import { Type } from "class-transformer";
 import { Sale } from "./sale.entity";
 import { SalesService, type CreateSaleInput, type SaleOutcome } from "./sales.service";
+import { AuditService } from "../management/audit.service";
 
 export class SaleItemDto {
   @IsInt() productId: number;
@@ -11,7 +12,9 @@ export class SaleItemDto {
 
 export class CreateSaleDto implements CreateSaleInput {
   @IsString() clientSaleId: string;
-  @IsIn(["PDV", "TOTEM"]) origin: "PDV" | "TOTEM";
+  @IsIn(["PDV", "TOTEM", "SCAN"]) origin: "PDV" | "TOTEM" | "SCAN";
+  @IsOptional() @IsInt() storeId?: number;
+  @IsOptional() @IsInt() totemId?: number;
   @IsArray() @ArrayMinSize(1) @ValidateNested({ each: true }) @Type(() => SaleItemDto)
   items: SaleItemDto[];
   @IsOptional() @IsString() paymentMethod?: string;
@@ -19,9 +22,12 @@ export class CreateSaleDto implements CreateSaleInput {
 
 @Controller("sales")
 export class SalesController {
-  constructor(private readonly sales: SalesService) {}
+  constructor(
+    private readonly sales: SalesService,
+    private readonly audit: AuditService
+  ) {}
 
-  /** Cria venda ao vivo (PDV/totem online). Idempotente por clientSaleId. */
+  /** Cria venda ao vivo (PDV/totem/scan online). Idempotente por clientSaleId. */
   @Post()
   async create(@Body() dto: CreateSaleDto): Promise<Sale> {
     let outcome: SaleOutcome;
@@ -33,6 +39,9 @@ export class SalesController {
       throw new BadRequestException(msg);
     }
     if (outcome.conflict) throw new ConflictException(outcome.conflict);
+    await this.audit.record(null, "sale.created", {
+      id: outcome.sale.id, origin: outcome.sale.origin, totalCents: outcome.sale.totalCents,
+    });
     return outcome.sale;
   }
 
@@ -51,6 +60,7 @@ export class SalesController {
   async resolve(@Param("id") id: string): Promise<Sale> {
     const sale = await this.sales.resolveConflict(Number(id));
     if (!sale) throw new NotFoundException("conflito não existe ou já resolvido");
+    await this.audit.record(null, "sale.conflict.resolved", { id: sale.id, receiptCode: sale.receiptCode });
     return sale;
   }
 }

@@ -1,0 +1,9 @@
+{
+  "name": "SuperPOS Scan & Go",
+  "short_name": "SuperPOS",
+  "start_url": "/index.html#/scan",
+  "display": "standalone",
+  "background_color": "#0f1420",
+  "theme_color": "#4f8cff",
+  "icons": []
+}

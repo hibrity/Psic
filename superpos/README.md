@@ -1,6 +1,45 @@
 # SuperPOS
 
-PDV (frente de caixa) + autoatendimento (totem) para varejo, em TypeScript de ponta a ponta. Produto comercial incremental: esta é a **Fase 1 — MVP**, funcional e testada. As Fases 2–5 estão na seção [Roadmap](#roadmap) e **não** estão implementadas ainda.
+PDV (frente de caixa) + autoatendimento (totem) para varejo, em TypeScript de ponta a ponta. Produto comercial incremental com **as 5 fases implementadas**:
+
+| Fase | Escopo | Status |
+|---|---|---|
+| 1 | MVP: PDV + totem, promoções, offline-first, pagamentos sandbox | ✅ implementada e testada |
+| 2 | Gestão: lojas, totens, usuários/papéis, planos com limites, dashboard, auditoria | ✅ implementada e testada |
+| 3 | Scan & Go: PWA mobile com câmera, carrinho em tempo real, recibo digital | ✅ implementada e testada |
+| 4 | IoT/antifurto: adaptadores, simulador isolado, validação carrinho × sensores, modo manual seguro | ✅ implementada e testada |
+| 5 | Visão computacional: módulo P&D isolado, score de confiança + confirmação humana, métricas, LGPD | ✅ implementada (mock; provedor real é plugável) |
+
+## Fase 2 — Gestão e vendas por loja/totens
+
+- **Login e papéis**: `POST /auth/login` emite token HMAC stateless; guard por papel (`ADMIN`, `MANAGER`, `OPERATOR`, `CUSTOMER`). Senhas com scrypt+salt; listas de usuários nunca expõem hash.
+- **Lojas, totens e planos**: `POST /stores`, `POST /totems`, `POST /plans`. Cada loja pertence a um plano com limites (`maxStores`, `maxTotemsPerStore`, `maxUsers`) — **recurso é bloqueado com 403 quando o limite é atingido**.
+- **Dashboard**: `GET /dashboard` — vendas confirmadas, faturamento, descontos, conflitos, vendas por origem (PDV/Totem/Scan) e totens ativos (heartbeat de 5 min).
+- **Auditoria**: login, criação de loja/totem/usuário/plano, venda confirmada, conflito resolvido e eventos IoT ficam em `audit_logs` (`GET /dashboard/audit`).
+- Usuários demo (seed): `admin@superpos.local / admin123` (ADMIN) e `operador@superpos.local / operador123` (OPERATOR). Troque em produção e defina `SUPERPOS_AUTH_SECRET`.
+
+## Fase 3 — Scan & Go (PWA)
+
+- Rota `/#/scan` (instalável: manifest + service worker; shell em cache, API nunca).
+- Cliente escaneia pela câmera do celular (`BarcodeDetector`) com **identificação manual** como fallback.
+- Carrinho e total em tempo real; checkout sandbox; **recibo digital** na tela.
+- Pedido vinculado à **loja** (`storeId`) — origem `SCAN` no dashboard.
+
+## Fase 4 — IoT / antifurto
+
+- **Camada de adaptadores** (`src/iot`): `SensorAdapter` normaliza payloads de sensores (compra/gate/heartbeat); novos hardwares entram implementando a interface, sem tocar no fluxo.
+- **Simulador** de dispositivos para desenvolvimento — só funciona com `SUPERPOS_IOT_SIMULATOR=true` e **não tem caminho algum para hardware real**.
+- **Validação carrinho × sensores**: `POST /iot/sessions` registra o esperado, sensores mandam `ITEM_SCANNED`/`ITEM_REMOVED`, e `POST /iot/sessions/:id/validate` aponta **FALTANDO/EXTRA** por SKU.
+- **Modo manual seguro**: sem heartbeat recente (5 min) a sessão vira `MANUAL` — nada é bloqueado por falha de sensor.
+- Ingestão autenticada por chave de dispositivo (`SUPERPOS_IOT_DEVICE_KEY`); histórico completo de eventos e alertas de `GATE_ALARM` na auditoria.
+
+## Fase 5 — Visão computacional (P&D, opcional)
+
+- **Módulo isolado** (`src/vision`), **desativado por padrão**: só responde com `SUPERPOS_VISION_ENABLED=true`.
+- Interface `VisionProvider` plugável (YOLO/ONNX/API externa entram aqui). Incluído provedor **mock** determinístico para testar o fluxo de ponta a ponta — não reconhece nada de verdade e nunca deve ir a produção.
+- **Confirmação humana obrigatória**: o candidato só vira item com aceite explícito (`POST /vision/attempts/:id/confirm`).
+- **Métricas** de acertos/erros/taxa de aceite (`GET /vision/metrics`).
+- **LGPD**: imagens brutas **não são armazenadas** — processamento em memória e descarte; persistem apenas SKU candidata, confiança e aceite humano.
 
 ## O que está pronto (Fase 1 — MVP)
 
@@ -98,6 +137,14 @@ Base: `http://localhost:4000` (ou `/api` via frontend).
 | GET | `/sales?limit=` · `/sales/:id` | Consulta de vendas (auditoria) |
 | POST | `/sales/:id/resolve-conflict` | Aceite manual de conflito |
 | POST | `/sync/batch` | Ingestão da fila offline — responde `{ results: [{ clientSaleId, status, ... }] }` por item |
+| POST | `/auth/login` | Login — emite token HMAC (Fase 2) |
+| GET/POST | `/plans` · `/stores` · `/totems` · `/users` | Gestão (Fase 2) — escritas exigem papel |
+| GET | `/dashboard` · `/dashboard/audit` | Resumo operacional e auditoria (Fase 2, papéis admin/gerente) |
+| PATCH | `/totems/:id/heartbeat` | Presença do totem (dashboard "ativos") |
+| POST/GET | `/iot/events` · `/iot/sessions` · `/iot/sessions/:id/validate` | IoT/antifurto (Fase 4) |
+| POST | `/iot/simulate` | Simulador — só com `SUPERPOS_IOT_SIMULATOR=true` |
+| POST | `/vision/recognize` · `/vision/attempts/:id/confirm` | Visão P&D (Fase 5) — só com flag ativa |
+| GET | `/vision/metrics` | Métricas de acerto/erro (Fase 5) |
 
 Exemplo de promoção `leve X pague Y`:
 
@@ -108,12 +155,35 @@ Exemplo de promoção `leve X pague Y`:
 
 ## Critérios de aceite — Fase 1
 
-1. `npm test` passa nos 3 workspaces (26 testes no total: 10 shared, 10 e2e backend, 6 frontend).
+1. `npm test` passa nos 3 workspaces (45 testes no total: 10 shared, 29 e2e backend, 6 frontend).
 2. Fluxo completo via API: criar produto → venda → promoção aplicada → estoque baixado (e2e cobre).
 3. Mesma venda reenviada (mesmo `clientSaleId` + payload) **não** duplica (retorna `DUPLICATED`).
 4. Mesmo `clientSaleId` com payload divergente vira `CONFLICT`, visível e resolvível no Admin.
 5. Venda offline (sem rede) fica na fila IndexedDB e sincroniza ao voltar a rede, sem perda.
 6. `docker compose -f docker/docker-compose.yml up` sobe banco + API + UI.
+
+### Critérios de aceite — Fase 2
+1. Login válido emite token; inválido = 403; rota protegida sem token = 401.
+2. Operador não consegue criar usuário (403); admin consegue.
+3. Criar totem/loja/usuário além do limite do plano retorna 403 com mensagem do limite.
+4. Dashboard exige admin/gerente e retorna totens ativos e vendas por origem.
+5. Auditoria registra login, criações e vendas.
+
+### Critérios de aceite — Fase 3
+1. Rota `/#/scan` funciona em mobile: câmera quando há `BarcodeDetector`, entrada manual sempre.
+2. Checkout cria venda `origin=SCAN` com `storeId` e mostra recibo digital.
+3. PWA instalável (manifest + service worker); API nunca cacheada.
+
+### Critérios de aceite — Fase 4
+1. Evento sem chave de dispositivo = 403.
+2. Sessão com sensores batendo com o carrinho → `VALIDATED`; faltando/extra → `DIVERGENT` com detalhe por SKU.
+3. Sem heartbeat recente → sessão em `MANUAL` (modo manual seguro).
+4. Simulador sem env explícita = 403; com env, gera evento de teste apenas.
+
+### Critérios de aceite — Fase 5
+1. Sem `SUPERPOS_VISION_ENABLED=true`, todo o módulo responde 403.
+2. Com flag ativa: reconhecimento retorna candidata + confiança; confirmação humana registra aceite; métricas calculam taxa.
+3. Nenhuma imagem bruta é persistida (documentado no código e aqui).
 
 ## Arquitetura
 
@@ -143,12 +213,12 @@ Decisões relevantes:
 - **Baixa de estoque atômica**: `UPDATE ... WHERE stock >= qty` — duas vendas simultâneas não vendem o mesmo item.
 - **Sem chaves/segredos no código**: tudo por variáveis de ambiente (`.env.example` sem valores reais).
 
-## Roadmap
+## Pendências conhecidas
 
-- **Fase 2 — Gestão e vendas por loja/totens**: lojas, totens, usuários e papéis (admin/gerente/operador/cliente), planos com limites, bloqueio por limite, dashboard e auditoria completa.
-- **Fase 3 — Scan & Go (PWA)**: cliente escaneia pelo celular, carrinho em tempo real, identificação manual, pagamento sandbox, recibo digital, vínculo com loja/totem.
-- **Fase 4 — IoT/antifurto**: adaptadores de sensores, simulador (isolado do hardware real), validação carrinho × sensores, alertas e histórico.
-- **Fase 5 — Visão computacional (P&D)**: reconhecimento de produtos com score de confiança e confirmação humana, métricas, LGPD; sem armazenar imagens brutas por padrão.
+- Provedor real de visão computacional (YOLO/ONNX) — a interface `VisionProvider` está pronta; o mock serve só para desenvolvimento.
+- Adaptadores de IoT para hardware específico (cada fornecedor implementa `SensorAdapter`).
+- Migrations versionadas do TypeORM (hoje `synchronize: true`) e refresh token/2FA na autenticação.
+- Testes em dispositivos físicos (leitor USB, câmera de totem, sensores reais).
 
 ## Avisos
 
