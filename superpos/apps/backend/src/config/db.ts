@@ -5,11 +5,12 @@ import { Sale } from "../sales/sale.entity";
 import { AuditLog, Plan, Store, Totem, User } from "../management/management.entity";
 import { DeviceEvent, IotSession } from "../iot/iot.entity";
 import { VisionAttempt } from "../vision/vision.entity";
+import { ProductPhoto } from "../vision/photo.entity";
 
 const entities = [
   Product, Category, Promotion, Sale,
   Plan, Store, Totem, User, AuditLog,
-  DeviceEvent, IotSession, VisionAttempt,
+  DeviceEvent, IotSession, VisionAttempt, ProductPhoto,
 ];
 
 /**

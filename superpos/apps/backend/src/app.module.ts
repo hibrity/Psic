@@ -30,6 +30,9 @@ import { GenericSensorAdapter, IotController, IotService, SimulatorAdapter } fro
 import { DeviceEvent, IotSession } from "./iot/iot.entity";
 import { MockVisionProvider, VisionController, VisionService } from "./vision/vision.controller";
 import { VisionAttempt } from "./vision/vision.entity";
+import { ProductPhoto } from "./vision/photo.entity";
+import { PhotoStoreService } from "./vision/photo-store.service";
+import { OnnxVisionProvider } from "./vision/onnx.provider";
 
 /** DynamicModule padrão do Nest: AppModule.forRoot(dbConfig()) no main e nos testes e2e. */
 export function makeAppModule(db: TypeOrmModuleOptions) {
@@ -39,7 +42,7 @@ export function makeAppModule(db: TypeOrmModuleOptions) {
       TypeOrmModule.forFeature([
         Product, Category, Promotion, Sale,
         Plan, Store, Totem, User, AuditLog,
-        DeviceEvent, IotSession, VisionAttempt,
+        DeviceEvent, IotSession, VisionAttempt, ProductPhoto,
       ]),
     ],
     controllers: [
@@ -60,6 +63,8 @@ export function makeAppModule(db: TypeOrmModuleOptions) {
       SimulatorAdapter,
       IotService,
       MockVisionProvider,
+      OnnxVisionProvider,
+      PhotoStoreService,
       VisionService,
     ],
   })

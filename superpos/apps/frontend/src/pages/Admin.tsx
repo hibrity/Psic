@@ -5,6 +5,7 @@ import type {
   AuditJson, DashboardJson, IotEventJson, IotSessionJson, StoreJson, TotemJson, UserJson, ValidationResultJson,
 } from "../lib/api";
 import { useStore } from "./useStore";
+import { PhotoCollector } from "./PhotoCollector";
 
 interface SaleJson {
   id: number; clientSaleId: string; origin: string; status: string;
@@ -186,6 +187,8 @@ export function Admin() {
           </table>
         )}
       </section>
+
+      <PhotoCollector />
 
       <section className="panel">
         <h3>IoT / Antifurto (Fase 4)</h3>

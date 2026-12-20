@@ -71,6 +71,8 @@ export const api = {
   visionConfirm: (attemptId: number, accepted: "yes" | "no", sku?: string) =>
     req<unknown>(`/vision/attempts/${attemptId}/confirm`, { method: "POST", body: JSON.stringify({ accepted, sku }) }),
   visionMetrics: () => req<VisionMetricsJson>("/vision/metrics"),
+  photoStatus: () =>
+    req<{ sku: string; name: string; fotos: number; prontoParaTreinar: boolean }[]>("/vision/photos/status"),
   products: () => req<ProductJson[]>("/products"),
   promotions: () =>
     req<{ id: number; name: string; type: "LEVE_X_PAGUE_Y" | "PERCENT_OFF" | "FLAT_OFF"; config: Record<string, number | string | undefined>; active: boolean; priority: number }[]>("/promotions"),

@@ -33,13 +33,18 @@ PDV (frente de caixa) + autoatendimento (totem) para varejo, em TypeScript de po
 - **Modo manual seguro**: sem heartbeat recente (5 min) a sessão vira `MANUAL` — nada é bloqueado por falha de sensor.
 - Ingestão autenticada por chave de dispositivo (`SUPERPOS_IOT_DEVICE_KEY`); histórico completo de eventos e alertas de `GATE_ALARM` na auditoria.
 
-## Fase 5 — Visão computacional (P&D, opcional)
+## Fase 5 — Visão computacional (pipeline completo, custo zero)
 
-- **Módulo isolado** (`src/vision`), **desativado por padrão**: só responde com `SUPERPOS_VISION_ENABLED=true`.
-- Interface `VisionProvider` plugável (YOLO/ONNX/API externa entram aqui). Incluído provedor **mock** determinístico para testar o fluxo de ponta a ponta — não reconhece nada de verdade e nunca deve ir a produção.
-- **Confirmação humana obrigatória**: o candidato só vira item com aceite explícito (`POST /vision/attempts/:id/confirm`).
-- **Métricas** de acertos/erros/taxa de aceite (`GET /vision/metrics`).
-- **LGPD**: imagens brutas **não são armazenadas** — processamento em memória e descarte; persistem apenas SKU candidata, confiança e aceite humano.
+**O pipeline de treinamento é 100% funcional e de graça** — as fotos são tiradas pelo próprio lojista, o treino roda no Colab (GPU grátis) e a inferência roda no backend Node.
+
+1. **Coleta pelo app** (Admin → "Fotos para treinar a visão"): o operador liga a câmera, escolhe o produto e tira fotos. Cada foto vai para o backend em `photos/train/<sku>/*.jpg` — **já no formato de dataset do Ultralytics**, sem conversão. Contagem por produto e indicador "pronto para treinar" (mínimo configurável, padrão 100).
+2. **Treino** (`docs/treino-visao/TREINAMENTO.ipynb`, Google Colab grátis): compacte a pasta `photos/`, envie ao notebook, treine um `yolov8n-cls` e exporte o `modelo.onnx`.
+3. **Plug no backend**: defina `SUPERPOS_VISION_MODEL=/caminho/modelo.onnx` (+ `SUPERPOS_VISION_ENABLED=true`). O provedor **ONNX real** (`onnxruntime-node`, dependência já incluída) assume automaticamente — JPEG → 224×224 bilinear → normalização ImageNet → softmax. Sem modelo configurado, o **mock** é usado (desenvolvimento).
+4. **Confirmação humana obrigatória**: o candidato só vira item com aceite explícito (`POST /vision/attempts/:id/confirm`).
+5. **Métricas** de acertos/erros/taxa de aceite (`GET /vision/metrics`).
+
+- **LGPD**: no *reconhecimento*, a imagem é processada em memória e descartada — só SKU candidata, confiança e aceite humano persistem. As **fotos de treinamento** são do catálogo do lojista (sem pessoas) e ficam em disco sob controle dele.
+- Custo de software/licença: **zero** (`onnxruntime` MIT). YOLO da Ultralytics é AGPL — para produto fechado, treine com alternativa Apache 2.0 (ex.: YOLOX) e exporte ONNX igual; a interface é a mesma.
 
 ## O que está pronto (Fase 1 — MVP)
 
@@ -145,6 +150,7 @@ Base: `http://localhost:4000` (ou `/api` via frontend).
 | POST | `/iot/simulate` | Simulador — só com `SUPERPOS_IOT_SIMULATOR=true` |
 | POST | `/vision/recognize` · `/vision/attempts/:id/confirm` | Visão P&D (Fase 5) — só com flag ativa |
 | GET | `/vision/metrics` | Métricas de acerto/erro (Fase 5) |
+| POST | `/vision/photos` · GET `/vision/photos/status` | Coleta de fotos para treino (dataset Ultralytics em disco) |
 
 Exemplo de promoção `leve X pague Y`:
 
@@ -183,7 +189,8 @@ Exemplo de promoção `leve X pague Y`:
 ### Critérios de aceite — Fase 5
 1. Sem `SUPERPOS_VISION_ENABLED=true`, todo o módulo responde 403.
 2. Com flag ativa: reconhecimento retorna candidata + confiança; confirmação humana registra aceite; métricas calculam taxa.
-3. Nenhuma imagem bruta é persistida (documentado no código e aqui).
+3. No reconhecimento, nenhuma imagem bruta é persistida (documentado no código e aqui).
+4. **Pipeline de treino funcional**: foto enviada pelo app aparece em `photos/train/<sku>/` (formato Ultralytics); status conta fotos por produto; delete remove arquivo e registro; upload exige papel e valida JPEG/PNG; modelo ausente dá 503 com instrução clara.
 
 ## Arquitetura
 
@@ -215,7 +222,7 @@ Decisões relevantes:
 
 ## Pendências conhecidas
 
-- Provedor real de visão computacional (YOLO/ONNX) — a interface `VisionProvider` está pronta; o mock serve só para desenvolvimento.
+- O reconhecimento visual real depende do lojista coletar as fotos e treinar o modelo (pipeline pronto: coleta pelo app → `TREINAMENTO.ipynb` → `SUPERPOS_VISION_MODEL`). Até lá, o mock responde.
 - Adaptadores de IoT para hardware específico (cada fornecedor implementa `SensorAdapter`).
 - Migrations versionadas do TypeORM (hoje `synchronize: true`) e refresh token/2FA na autenticação.
 - Testes em dispositivos físicos (leitor USB, câmera de totem, sensores reais).

@@ -5,6 +5,11 @@ import { Repository } from "typeorm";
 import { VisionAttempt } from "./vision.entity";
 import { Product } from "../products/product.entity";
 import { AuditService } from "../management/audit.service";
+import { OnnxVisionProvider } from "./onnx.provider";
+import { PhotoStoreService, type DatasetStatus, type PhotoUpload } from "./photo-store.service";
+import { ProductPhoto } from "./photo.entity";
+import { Roles, RolesGuard } from "../management/roles.guard";
+import { UseGuards } from "@nestjs/common";
 
 export class RecognizeDto {
   /** Frame JPEG/PNG em base64 — processado em memória e descartado. */
@@ -67,7 +72,8 @@ export class MockVisionProvider implements VisionProvider {
 @Injectable()
 export class VisionService {
   constructor(
-    private readonly provider: MockVisionProvider,
+    private readonly mock: MockVisionProvider,
+    private readonly onnx: OnnxVisionProvider,
     @InjectRepository(VisionAttempt) private readonly attempts: Repository<VisionAttempt>,
     private readonly audit: AuditService
   ) {}
@@ -76,15 +82,21 @@ export class VisionService {
     return process.env.SUPERPOS_VISION_ENABLED === "true";
   }
 
+  /** Provedor ativo: ONNX real quando SUPERPOS_VISION_MODEL está definido; mock caso contrário. */
+  private provider(): VisionProvider {
+    return this.onnx.modelPath() ? this.onnx : this.mock;
+  }
+
   async recognize(dto: RecognizeDto): Promise<VisionCandidate> {
-    const result = await this.provider.recognize(dto.imageBase64);
+    const activeProvider = this.provider();
+    const result = await activeProvider.recognize(dto.imageBase64);
     const attempt = await this.attempts.save(
       this.attempts.create({
         at: new Date(),
         storeId: dto.storeId ?? null,
         skuGuess: result.skuGuess,
         confidence: result.confidence,
-        provider: this.provider.name,
+        provider: activeProvider.name,
         accepted: null,
       })
     );
@@ -92,9 +104,13 @@ export class VisionService {
       attemptId: attempt.id,
       sku: result.skuGuess,
       confidence: result.confidence,
-      provider: this.provider.name,
+      provider: await this.providerName(),
       name: null,
     };
+  }
+
+  private async providerName(): Promise<string> {
+    return this.onnx.modelPath() ? this.onnx.name : this.mock.name;
   }
 
   async confirm(attemptId: number, dto: ConfirmDto): Promise<VisionAttempt> {
@@ -127,7 +143,37 @@ export class VisionService {
 
 @Controller("vision")
 export class VisionController {
-  constructor(private readonly vision: VisionService) {}
+  constructor(
+    private readonly vision: VisionService,
+    private readonly photos: PhotoStoreService
+  ) {}
+
+  /**
+   * Coleta de fotos do catálogo para treinamento (pipeline 100% do lojista).
+   * Fotos vão para disco em formato de dataset Ultralytics: train/<sku>/*.jpg
+   * Exige papel ADMIN/GERENTE/OPERADOR (não é pública).
+   */
+  @Post("photos")
+  @UseGuards(RolesGuard)
+  @Roles("ADMIN", "MANAGER", "OPERATOR")
+  async uploadPhoto(@Body() dto: PhotoUpload): Promise<ProductPhoto> {
+    return this.photos.save(dto);
+  }
+
+  @Get("photos/status")
+  @UseGuards(RolesGuard)
+  @Roles("ADMIN", "MANAGER", "OPERATOR")
+  async photoStatus(): Promise<DatasetStatus[]> {
+    return this.photos.status();
+  }
+
+  @Post("photos/:id/delete")
+  @UseGuards(RolesGuard)
+  @Roles("ADMIN", "MANAGER")
+  async deletePhoto(@Param("id") id: string): Promise<{ ok: true }> {
+    await this.photos.remove(Number(id));
+    return { ok: true };
+  }
 
   @Post("recognize")
   async recognize(@Body() dto: RecognizeDto): Promise<VisionCandidate> {
