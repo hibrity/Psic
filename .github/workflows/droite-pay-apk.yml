@@ -1,0 +1,53 @@
+# Build do APK do Droite Pay — roda a cada push que tocar mobile/ ou
+# manualmente (Actions > Droite Pay APK > Run workflow).
+# O APK sai como artefato do run: baixe em Actions > build > Artifacts.
+name: Droite Pay APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["**"]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/droite-pay-apk.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Testes (vitest) e typecheck
+        working-directory: mobile
+        run: |
+          npm install
+          npm run typecheck
+          npx vitest run --exclude '__tests__/onchain.test.ts'
+
+      - name: Expo prebuild (Android)
+        working-directory: mobile
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Build APK (debug, assinado com debug key)
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Publicar artefato APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: droite-pay-apk
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
