@@ -27,7 +27,10 @@
     "expo-status-bar": "~1.12.0",
     "react": "18.2.0",
     "react-native": "0.74.5",
-    "react-native-ble-plx": "3.2.1"
+    "react-native-ble-peripheral": "^2.0.1",
+    "react-native-ble-plx": "3.2.1",
+    "react-native-peripheral": "^0.0.3",
+    "react-native-droite-ble-peripheral": "file:./modules/react-native-droite-ble-peripheral"
   },
   "devDependencies": {
     "@types/react": "~18.2.0",

@@ -58,24 +58,34 @@ export class RnBleTransport implements BleTransport {
 
     let dead = false;
     const subs: { remove(): void }[] = [];
+    const disconnectCbs: (() => void)[] = [];
     const deviceSub = device.onDisconnected(() => {
       dead = true;
       disconnectCbs.forEach((cb) => cb());
     });
     subs.push(deviceSub);
 
-    const disconnectCbs: (() => void)[] = [];
+    // Monitora a TX desde o connect com buffer: o hello do POS (notify) pode
+    // chegar antes de o PayLink registrar onData — sem buffer ele se perde.
+    const rxBuffer: Uint8Array[] = [];
+    let dispatch: ((bytes: Uint8Array) => void) | null = null;
+    const monitorSub = device.monitorCharacteristicForService(svc.uuid, o.charTx, (error: any, characteristic: any) => {
+      if (error || !characteristic?.value) return;
+      const bytes = fromB64(characteristic.value);
+      if (dispatch) dispatch(bytes);
+      else if (rxBuffer.length < 256) rxBuffer.push(bytes);
+    });
+    subs.push(monitorSub);
+
     const conn: BleConnection = {
       write: async (bytes: Uint8Array) => {
         if (dead) throw new Error("conexão BLE perdida");
         await device.writeCharacteristicWithResponseForService(svc.uuid, o.charRx, toB64(bytes));
       },
       onData: (cb) => {
-        const s = device.monitorCharacteristicForService(svc.uuid, o.charTx, (error: any, characteristic: any) => {
-          if (error || !characteristic?.value) return;
-          cb(fromB64(characteristic.value));
-        });
-        subs.push(s);
+        dispatch = cb;
+        const buffer = rxBuffer.splice(0);
+        for (const frame of buffer) cb(frame);
       },
       disconnect: async () => {
         dead = true;

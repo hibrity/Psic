@@ -12,7 +12,9 @@ import { hasWallet, storedAddress, createWallet, unlock, lock, wipeWallet, curre
 import { PaymentQueue } from "./src/core/queue";
 import { SqliteKV } from "./src/store/db";
 import { upsertHistory, listHistory, type HistoryRow } from "./src/store/db";
-import { newPaymentId, signPaymentRequest, type PaymentRequest, type PaymentProof } from "./src/core/payments";
+import { newPaymentId, signPaymentRequest, verifyPaymentProof, type PaymentRequest, type PaymentProof } from "./src/core/payments";
+import { merchantFlow } from "./src/core/pay-flow";
+import { PeripheralBleTransport } from "./src/transport/ble-peripheral";
 import { toB64, canonicalBytes } from "./src/core/canonical";
 
 type Screen = "onboarding" | "home" | "pay" | "receive" | "history" | "settings";
@@ -219,6 +221,7 @@ function PayScreen({ address, rpc, queue, onBack }: { address: string; rpc: Droi
 function ReceiveScreen({ address, rpc, queue, onBack, onSync }: { address: string; rpc: DroiteRpc; queue: PaymentQueue; onBack(): void; onSync(): void }) {
   const [amount, setAmount] = useState("1");
   const [pending, setPending] = useState<HistoryRow[]>([]);
+  const [posStatus, setPosStatus] = useState<string | null>(null);
 
   const createRequest = async () => {
     const kp = currentIdentity();
@@ -232,6 +235,62 @@ function ReceiveScreen({ address, rpc, queue, onBack, onSync }: { address: strin
     await upsertHistory({ paymentId: req.paymentId, role: "merchant", counterparty: "pagador BLE/QR", amountUdrt: req.amountUdrt, state: "PENDING_SIGN", txHash: null, updatedAt: Date.now() });
     setPending(await listHistory(20));
     Alert.alert("Cobrança criada", req.paymentId);
+  };
+
+  // Abre a caixa via BLE periférico (GATT server no Android). Se o módulo
+  // nativo não existir (iOS, Expo Go), cai para a cobrança por QR.
+  const openPos = async () => {
+    const kp = currentIdentity();
+    const req = signPaymentRequest({
+      v: 1, paymentId: newPaymentId(), merchantName: "Loja " + address.slice(0, 6),
+      merchantAddr: address, merchantPub: toB64(kp.pubKey),
+      amountUdrt: String(Math.round(parseFloat(amount) * CONFIG.decimals)),
+      ts: Date.now(), ttlSec: CONFIG.paymentTtlSec,
+    }, kp.privKey);
+    await queue.enqueue({ paymentId: req.paymentId, role: "merchant", counterparty: "pagador BLE", amountUdrt: req.amountUdrt, state: "PENDING_SIGN" });
+    await upsertHistory({ paymentId: req.paymentId, role: "merchant", counterparty: "pagador BLE", amountUdrt: req.amountUdrt, state: "PENDING_SIGN", txHash: null, updatedAt: Date.now() });
+
+    const transport = new PeripheralBleTransport();
+    let stop: { stop(): Promise<void> } | null = null;
+    try {
+      stop = await transport.advertise({ deviceName: "Droite POS" });
+      setPosStatus("Caixa aberta via Bluetooth — aguardando pagador…");
+      const peer = await transport.waitForCentral(120_000);
+      if (!peer) {
+        setPosStatus("Nenhum pagador apareceu — use a cobrança por QR.");
+        return;
+      }
+      const conn = await transport.connect(peer.peerId);
+      setPosStatus("Pagador conectado — aguardando comprovante…");
+      const proof = await merchantFlow({
+        conn,
+        myDeviceId: address.slice(0, 12),
+        mtu: CONFIG.ble.mtuChunk,
+        request: req,
+        onProof: async (r, p) => {
+          verifyPaymentProof(p, { paymentId: r.paymentId, merchantAddr: r.merchantAddr, amountUdrt: r.amountUdrt });
+          if (await queue.wasProcessed(r.paymentId)) {
+            return { accepted: false, reasons: ["comprovante repetido"], warnings: [] };
+          }
+          await queue.update(r.paymentId, { state: "SIGNED", counterparty: p.payerAddr });
+          await upsertHistory({ paymentId: r.paymentId, role: "merchant", counterparty: p.payerAddr.slice(0, 12) + "…", amountUdrt: r.amountUdrt, state: "SIGNED", txHash: null, updatedAt: Date.now() });
+          return { accepted: true, reasons: [], warnings: ["comprovante aceito offline — sincronize para liquidar"] };
+        },
+      });
+      if (proof) {
+        await queue.markProcessed(req.paymentId);
+        Alert.alert("Pagamento aceito", fmtDrt(req.amountUdrt) + " recebidos.\nSincronize com a rede para liquidar na chain.");
+      } else {
+        Alert.alert("Cancelado", "o pagador não concluiu o pagamento");
+      }
+      setPosStatus(null);
+    } catch (e) {
+      setPosStatus("Bluetooth POS indisponível neste aparelho (" + String((e as Error).message).slice(0, 60) + ") — use a cobrança por QR.");
+    } finally {
+      if (stop) await stop.stop().catch(() => {});
+      setPending(await listHistory(20));
+      onSync();
+    }
   };
 
   const sync = async () => {
@@ -252,7 +311,9 @@ function ReceiveScreen({ address, rpc, queue, onBack, onSync }: { address: strin
     <Shell title="Receber (POS)" onBack={onBack}>
       <Text style={s.label}>Valor em DRT</Text>
       <TextInput style={s.input} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
-      <TouchableOpacity style={s.btn} onPress={() => void createRequest()}><Text style={s.btnText}>Criar cobrança (QR/BLE)</Text></TouchableOpacity>
+      <TouchableOpacity style={s.btn} onPress={() => void openPos()}><Text style={s.btnText}>Abrir caixa via Bluetooth</Text></TouchableOpacity>
+      {posStatus ? <Text style={s.sub}>{posStatus}</Text> : null}
+      <TouchableOpacity style={s.btnGhost} onPress={() => void createRequest()}><Text style={s.btnText}>Criar cobrança (QR)</Text></TouchableOpacity>
       <TouchableOpacity style={s.btnGhost} onPress={() => void sync()}><Text style={s.btnGhostText}>Sincronizar com a rede</Text></TouchableOpacity>
       <FlatList
         data={pending}

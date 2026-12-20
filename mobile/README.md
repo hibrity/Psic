@@ -27,8 +27,11 @@ mobile/
 │   ├── crypto/keys.ts         # BIP39/BIP32 m/44'/118'/0'/0/0, bech32 "droite", secp256k1
 │   ├── rpc/droite.ts          # ÚNICO ponto que fala com a chain (adaptador)
 │   ├── transport/
-│   │   ├── ble.ts             # BLE real (react-native-ble-plx, papel central)
+│   │   ├── ble.ts             # BLE central (react-native-ble-plx) — papel pagador
+│   │   ├── ble-peripheral.ts  # BLE periférico/GATT server — papel POS (Android)
 │   │   └── memory.ts          # Transporte em memória (testes de integração)
+├── modules/
+│   └── react-native-droite-ble-peripheral/  # módulo nativo próprio (Java, GATT server + advertise)
 │   ├── vault/vault.ts         # Chaves em SecureStore/Keystore + biometria
 │   ├── store/db.ts            # Histórico local (expo-sqlite)
 │   └── config/env.ts          # CONFIG a partir de EXPO_PUBLIC_* (sem segredos)
@@ -106,6 +109,19 @@ npx vitest run __tests__/onchain.test.ts
 
 O teste on-chain valida o caminho completo: `signOffline` (sem rede) → `broadcast` → receipt na chain → saldo debitado (valor + 500 udrt de taxa) → re-broadcast da mesma tx rejeitado pela chain.
 
+## BLE periférico (POS sem QR)
+
+O papel de POS usa um **módulo nativo próprio** (`modules/react-native-droite-ble-peripheral`, ~250 linhas de Java): GATT server com a char TX (notify) e RX (write) do serviço Droite Pay + BLE advertise. Eventos `WRITE`/`SUBSCRIBED`/`UNSUBSCRIBED` chegam ao JS; `notify()` devolve frames ao pagador.
+
+- **Android**: suportado. Requer **build com dev client** (não funciona no Expo Go, que não inclui módulos nativos customizados):
+  ```bash
+  npx expo prebuild --platform android   # gera android/ com autolinking do módulo local
+  npx expo run:android                    # compila e instala o dev client
+  ```
+  As permissões `BLUETOOTH_ADVERTISE`/`BLUETOOTH_CONNECT` (Android 12+) já vêm no manifest do módulo.
+- **iOS**: sem implementação nativa neste MVP — o adapter `createNativeApi()` lança erro e a UI cai automaticamente para a cobrança por QR. (Os pacotes npm existentes foram avaliados e descartados: `react-native-ble-peripheral` não emite os writes ao JS no Android; `react-native-peripheral` tem o módulo Android vazio.)
+- Adapter 100% testado com módulo nativo simulado (`__tests__/peripheral.test.ts`): pagamento completo central↔POS, hello fora de ordem (buffers), queda de conexão, double-advertise.
+
 ### Checklist para dispositivos físicos
 - [ ] Dois celulares: pagamento completo via BLE com internet depois
 - [ ] Loss de conexão no meio (desligar Bluetooth) → ambos os lados falham limpos
@@ -132,7 +148,7 @@ Tudo que depende da chain está **isolado em `src/rpc/droite.ts`** e nos envs `.
 
 ## Limitações conhecidas do MVP
 
-1. **BLE periférico**: `react-native-ble-plx` só é central (scanner). O papel de POS via BLE puro exige módulo nativo adicional; no MVP o comerciante usa o **fallback QR** (funciona igual e já é testado). Trabalho futuro: `react-native-ble-peripheral`.
+1. **BLE periférico no iOS**: implementado apenas no Android (módulo Java próprio). No iOS o POS usa o fallback QR, com mensagem clara na UI. Adicionar a implementação Core Bluetooth (Swift) é o próximo passo nativo.
 2. **Risco de crédito offline**: ver seção Segurança. Limites configuráveis, não eliminação.
 3. **Biometria/vault**: implementado contra `expo-secure-store` + `expo-local-authentication`; validação em dispositivo físico pendente no checklist acima.
 4. **Testnet only**: nenhum endpoint de mainnet está configurado, de propósito.
