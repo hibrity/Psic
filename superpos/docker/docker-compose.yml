@@ -1,0 +1,48 @@
+# SuperPOS — Fase 1 (MVP PDV + autoatendimento)
+# Uso: docker compose -f docker/docker-compose.yml up --build
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-superpos}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-superpos}
+      POSTGRES_DB: ${POSTGRES_DB:-superpos}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-superpos}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.backend
+    environment:
+      SUPERPOS_DB_TYPE: postgres
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: ${POSTGRES_USER:-superpos}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-superpos}
+      POSTGRES_DB: ${POSTGRES_DB:-superpos}
+      PORT: "4000"
+    ports:
+      - "4000:4000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.frontend
+      args:
+        SUPERPOS_API: http://localhost:4000
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:

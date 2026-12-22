@@ -1,0 +1,8 @@
+{
+  "name": "react-native-droite-ble-peripheral",
+  "version": "1.0.0",
+  "description": "GATT server BLE (periférico) do Droite Pay — papel de POS no Android",
+  "main": "index.js",
+  "react-native": "index.js",
+  "license": "MIT"
+}
